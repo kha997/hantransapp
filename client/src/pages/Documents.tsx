@@ -31,7 +31,9 @@ const documentTypeColors = {
   reference: 'bg-purple-100 text-purple-800 dark:bg-purple-900/20 dark:text-purple-300'
 }
 
-export function Documents() {
+const Documents = () => {
+  console.log('[DOCUMENTS_PAGE] Component rendering...');
+  
   const [documents, setDocuments] = useState<Document[]>([])
   const [loading, setLoading] = useState(true)
   const [searchTerm, setSearchTerm] = useState('')
@@ -40,6 +42,8 @@ export function Documents() {
   const [uploading, setUploading] = useState(false)
   const [clients, setClients] = useState<any[]>([])
   const [orders, setOrders] = useState<any[]>([])
+  const [currentPage, setCurrentPage] = useState(1)
+  const [totalPages, setTotalPages] = useState(1)
   const { toast } = useToast()
 
   // Upload form state
@@ -52,6 +56,58 @@ export function Documents() {
     isPasswordProtected: false,
     watermarked: false
   })
+
+  const fetchDocuments = async () => {
+    try {
+      console.log('[DOCUMENTS_PAGE] fetchDocuments called');
+      setLoading(true);
+      
+      const params = {
+        page: currentPage,
+        limit: 10,
+        search: searchTerm,
+        type: typeFilter === 'all' ? undefined : typeFilter
+      };
+      
+      console.log('[DOCUMENTS_PAGE] Calling getDocuments with params:', params);
+      const documentsResponse = await getDocuments(params);
+      console.log('[DOCUMENTS_PAGE] getDocuments response:', documentsResponse);
+      console.log('[DOCUMENTS_PAGE] documentsResponse type:', typeof documentsResponse);
+      console.log('[DOCUMENTS_PAGE] documentsResponse is undefined?', documentsResponse === undefined);
+      
+      if (documentsResponse === undefined) {
+        console.error('[DOCUMENTS_PAGE] documentsResponse is undefined!');
+        toast({
+          variant: "destructive",
+          title: "Error",
+          description: "Failed to fetch documents - response is undefined"
+        });
+        return;
+      }
+      
+      if (documentsResponse && documentsResponse.success) {
+        console.log('[DOCUMENTS_PAGE] Success response, documents:', documentsResponse.documents);
+        setDocuments(documentsResponse.documents || []);
+        setTotalPages(documentsResponse.totalPages || 1);
+      } else {
+        console.error('[DOCUMENTS_PAGE] Failed response:', documentsResponse);
+        toast({
+          variant: "destructive",
+          title: "Error",
+          description: "Failed to fetch documents"
+        });
+      }
+    } catch (error) {
+      console.error('[DOCUMENTS_PAGE] Error in fetchDocuments:', error);
+      toast({
+        variant: "destructive",
+        title: "Error",
+        description: error instanceof Error ? error.message : "Failed to fetch documents"
+      });
+    } finally {
+      setLoading(false);
+    }
+  }
 
   useEffect(() => {
     const fetchData = async () => {
@@ -216,11 +272,15 @@ export function Documents() {
   }
 
   const filteredDocuments = documents.filter(document => {
-    const matchesSearch = document.fileName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                         document.originalName.toLowerCase().includes(searchTerm.toLowerCase())
-    const matchesType = typeFilter === 'all' || document.documentType === typeFilter
-    return matchesSearch && matchesType
-  })
+    // Add null/undefined checks for fileName and originalName
+    const fileName = document.fileName || '';
+    const originalName = document.originalName || '';
+    
+    const matchesSearch = fileName.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                         originalName.toLowerCase().includes(searchTerm.toLowerCase());
+    const matchesType = typeFilter === 'all' || document.documentType === typeFilter;
+    return matchesSearch && matchesType;
+  });
 
   if (loading) {
     return (
@@ -508,3 +568,5 @@ export function Documents() {
     </div>
   )
 }
+
+export default Documents

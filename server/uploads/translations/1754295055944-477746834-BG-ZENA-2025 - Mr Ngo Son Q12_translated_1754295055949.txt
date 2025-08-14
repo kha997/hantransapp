@@ -1,0 +1,14 @@
+Translated Document
+Source Language: vi
+Target Language: en
+Translation Date: 8/4/2025, 8:10:55 AM
+==================================================
+
+[EN] This is mock extracted text from 1754295055944-477746834-BG-ZENA-2025 - Mr Ngo Son Q12
+
+[EN] Lorem ipsum dolor sit amet, consectetur adipiscing elit.
+
+[EN] Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.
+
+[EN] Ut enim ad minim veniam, quis nostrud exercitation.
+

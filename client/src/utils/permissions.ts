@@ -92,6 +92,11 @@ const ROLE_PERMISSIONS = {
     PERMISSIONS.ORDERS_VIEW_OWN,
     PERMISSIONS.DOCUMENTS_VIEW_OWN,
   ],
+  translator: [
+    PERMISSIONS.DASHBOARD_VIEW_CLIENT,
+    PERMISSIONS.ORDERS_VIEW_OWN,
+    PERMISSIONS.DOCUMENTS_VIEW_OWN,
+  ],
   client: [
     PERMISSIONS.DASHBOARD_VIEW_CLIENT,
     PERMISSIONS.ORDERS_VIEW_OWN,
@@ -101,7 +106,35 @@ const ROLE_PERMISSIONS = {
 
 // Get permissions for a specific role
 export const getUserPermissions = (role: string): string[] => {
-  return ROLE_PERMISSIONS[role as keyof typeof ROLE_PERMISSIONS] || [];
+  console.log('getUserPermissions: Getting permissions for role:', role);
+  console.log('getUserPermissions: Role type:', typeof role);
+  console.log('getUserPermissions: Role raw value:', JSON.stringify(role));
+
+  // Ensure role is a string and handle undefined/null cases
+  const normalizedRole = role ? role.toLowerCase().trim() : '';
+  console.log('getUserPermissions: Normalized role:', normalizedRole);
+
+  // Additional debug logging
+  console.log('getUserPermissions: Available roles in ROLE_PERMISSIONS:', Object.keys(ROLE_PERMISSIONS));
+  console.log('getUserPermissions: Role exists in mapping:', normalizedRole in ROLE_PERMISSIONS);
+
+  // Get permissions from the role permissions mapping
+  const permissions = ROLE_PERMISSIONS[normalizedRole as keyof typeof ROLE_PERMISSIONS] || [];
+  console.log('getUserPermissions: Found permissions:', permissions);
+  console.log('getUserPermissions: Number of permissions found:', permissions.length);
+
+  // Additional debug logging
+  if (permissions.length === 0) {
+    console.error('getUserPermissions: ERROR - No permissions found for role:', normalizedRole);
+    console.error('getUserPermissions: This will cause authentication issues');
+    console.error('getUserPermissions: Available roles:', Object.keys(ROLE_PERMISSIONS));
+    console.error('getUserPermissions: Role comparison results:');
+    Object.keys(ROLE_PERMISSIONS).forEach(availableRole => {
+      console.error(`  - "${normalizedRole}" === "${availableRole}": ${normalizedRole === availableRole}`);
+    });
+  }
+
+  return permissions;
 };
 
 // Utility functions for permission checking

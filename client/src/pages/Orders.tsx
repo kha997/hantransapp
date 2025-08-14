@@ -1,617 +1,500 @@
-import { useEffect, useState } from 'react'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Button } from '@/components/ui/button'
-import { Badge } from '@/components/ui/badge'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
-import { Textarea } from '@/components/ui/textarea'
-import { Checkbox } from '@/components/ui/checkbox'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
-import {
-  Search,
-  Filter,
-  Plus,
-  Eye,
-  Edit,
-  FileText,
-  Clock,
-  DollarSign,
-  User
-} from 'lucide-react'
-import { getOrders, updateOrderStatus, createOrder, type Order } from '@/api/orders'
-import { useToast } from '@/hooks/useToast'
+import React, { useState, useEffect, useCallback } from 'react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Badge } from '@/components/ui/badge';
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import { Checkbox } from '@/components/ui/checkbox';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog';
+import { useToast } from '@/hooks/useToast';
+import { Search, Plus, Filter, Eye, Edit, Trash2, MoreHorizontal, RefreshCw, AlertTriangle, XCircle, Percent } from 'lucide-react';
+import { getOrders, deleteOrder, markOrderAsFailure, reopenOrder, applyDiscountToOrder, type Order, type MarkFailureRequest, type ApplyDiscountRequest } from '@/api/orders';
+import OrderDetailsDialog from '@/components/dialogs/OrderDetailsDialog';
+import OrderEditDialog from '@/components/dialogs/OrderEditDialog';
+import OrderCreateDialog from '@/components/dialogs/OrderCreateDialog';
 
-const statusColors = {
-  new: 'bg-blue-100 text-blue-800 dark:bg-blue-900/20 dark:text-blue-300',
-  quoted: 'bg-purple-100 text-purple-800 dark:bg-purple-900/20 dark:text-purple-300',
-  awaiting_payment: 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/20 dark:text-yellow-300',
-  paid: 'bg-green-100 text-green-800 dark:bg-green-900/20 dark:text-green-300',
-  in_progress: 'bg-orange-100 text-orange-800 dark:bg-orange-900/20 dark:text-orange-300',
-  completed: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/20 dark:text-emerald-300',
-  delivered: 'bg-gray-100 text-gray-800 dark:bg-gray-900/20 dark:text-gray-300',
-  archived: 'bg-slate-100 text-slate-800 dark:bg-slate-900/20 dark:text-slate-300'
-}
+const Orders = () => {
+  console.log('[ORDERS_PAGE] ===== COMPONENT STARTING TO RENDER =====');
+  console.log('[ORDERS_PAGE] Component function called at:', new Date().toISOString());
 
-export function Orders() {
-  const [orders, setOrders] = useState<Order[]>([])
-  const [loading, setLoading] = useState(true)
-  const [searchTerm, setSearchTerm] = useState('')
-  const [statusFilter, setStatusFilter] = useState('all')
-  const [selectedOrder, setSelectedOrder] = useState<Order | null>(null)
-  const [showCreateDialog, setShowCreateDialog] = useState(false)
-  const [createLoading, setCreateLoading] = useState(false)
-  const { toast } = useToast()
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [showCreateDialog, setShowCreateDialog] = useState(false);
+  const [showFailureDialog, setShowFailureDialog] = useState(false);
+  const [showDetailsDialog, setShowDetailsDialog] = useState(false);
+  const [showEditDialog, setShowEditDialog] = useState(false);
+  const [showDiscountDialog, setShowDiscountDialog] = useState(false);
+  const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
+  const [failureType, setFailureType] = useState<'lost' | 'cancelled'>('lost');
+  const [failureReason, setFailureReason] = useState('');
+  const [failureNote, setFailureNote] = useState('');
+  const [includeInactive, setIncludeInactive] = useState(false);
+  const [discountForm, setDiscountForm] = useState({
+    customerDiscount: 0,
+    contractorDiscount: 0
+  });
+  const { toast } = useToast();
 
-  // Form state for creating new order
-  const [newOrder, setNewOrder] = useState({
-    clientName: '',
-    clientEmail: '',
-    sourceLanguage: '',
-    targetLanguage: '',
-    documentType: '',
-    wordCount: '',
-    pageCount: '',
-    urgencyLevel: 'standard',
-    needsNotarization: false,
-    specialInstructions: '',
-    basePrice: '',
-    urgencyFee: '',
-    notarizationFee: '',
-    totalPrice: '',
-    estimatedDelivery: ''
-  })
+  console.log('[ORDERS_PAGE] State initialized:', {
+    ordersCount: orders.length,
+    loading,
+    searchTerm,
+    statusFilter,
+    currentPage,
+    totalPages,
+    includeInactive
+  });
 
-  useEffect(() => {
-    const fetchOrders = async () => {
-      try {
-        const response = await getOrders() as any
-        setOrders(response.orders)
-      } catch (error: any) {
-        toast({
-          title: "Error",
-          description: error.message,
-          variant: "destructive",
-        })
-      } finally {
-        setLoading(false)
-      }
-    }
+  const statusOptions = [
+    { value: 'all', label: 'Tất cả trạng thái' },
+    { value: 'new', label: 'Mới' },
+    { value: 'quoted', label: 'Đã báo giá' },
+    { value: 'awaiting_payment', label: 'Chờ thanh toán' },
+    { value: 'paid', label: 'Đã thanh toán' },
+    { value: 'in_progress', label: 'Đang thực hiện' },
+    { value: 'completed', label: 'Hoàn thành' },
+    { value: 'delivered', label: 'Đã giao' },
+    { value: 'archived', label: 'Lưu trữ' },
+    { value: 'lost', label: 'Thất bại' },
+    { value: 'cancelled', label: 'Đã hủy' }
+  ];
 
-    fetchOrders()
-  }, [toast])
+  const failureReasonOptions = [
+    { value: 'price_too_high', label: 'Giá quá cao' },
+    { value: 'timeline_not_met', label: 'Không đạt yêu cầu thời gian' },
+    { value: 'chose_competitor', label: 'Khách hàng chọn đối tác khác' },
+    { value: 'project_cancelled', label: 'Dự án bị hủy' },
+    { value: 'client_changed_mind', label: 'Khách hàng thay đổi ý định' },
+    { value: 'other', label: 'Khác' }
+  ];
 
-  const handleStatusUpdate = async (orderId: string, newStatus: string) => {
-    try {
-      await updateOrderStatus(orderId, newStatus)
-      setOrders(orders.map(order => 
-        order._id === orderId ? { ...order, status: newStatus as any } : order
-      ))
-      toast({
-        title: "Success",
-        description: "Order status updated successfully",
-      })
-    } catch (error: any) {
-      toast({
-        title: "Error",
-        description: error.message,
-        variant: "destructive",
-      })
-    }
-  }
+  const getLanguageCode = (languageKey?: string): string => {
+      if (!languageKey) return 'n/a';
+      const parts = languageKey.toLowerCase().split(' ');
+      return parts[parts.length - 1].substring(0, 2);
+  };
 
-  const handleCreateOrder = async (e: React.FormEvent) => {
-    e.preventDefault()
-    setCreateLoading(true)
+  const formatLanguagePairShort = (sourceLanguage?: string, targetLanguage?: string): string => {
+    const sourceCode = getLanguageCode(sourceLanguage);
+    const targetCode = getLanguageCode(targetLanguage);
+    return `${sourceCode} → ${targetCode}`;
+  };
+
+  const fetchOrders = useCallback(async (pageToFetch = 1) => {
+    console.log('[ORDERS_PAGE] ===== FETCH ORDERS FUNCTION CALLED =====');
+    console.log('[ORDERS_PAGE] fetchOrders called with page:', pageToFetch);
+    console.log('[ORDERS_PAGE] Current state when fetchOrders called:', {
+      statusFilter,
+      searchTerm,
+      includeInactive,
+      loading
+    });
 
     try {
-      // Validate required fields
-      if (!newOrder.clientName || !newOrder.clientEmail || !newOrder.sourceLanguage || 
-          !newOrder.targetLanguage || !newOrder.documentType || !newOrder.wordCount || 
-          !newOrder.pageCount || !newOrder.basePrice || !newOrder.totalPrice || 
-          !newOrder.estimatedDelivery) {
-        throw new Error('Please fill in all required fields')
-      }
+      console.log('[ORDERS_PAGE] Setting loading to true...');
+      setLoading(true);
 
-      // Prepare order data
-      const orderData = {
-        clientName: newOrder.clientName,
-        clientEmail: newOrder.clientEmail,
-        sourceLanguage: newOrder.sourceLanguage,
-        targetLanguage: newOrder.targetLanguage,
-        documentType: newOrder.documentType,
-        wordCount: parseInt(newOrder.wordCount),
-        pageCount: parseInt(newOrder.pageCount),
-        urgencyLevel: newOrder.urgencyLevel,
-        needsNotarization: newOrder.needsNotarization,
-        specialInstructions: newOrder.specialInstructions,
-        basePrice: parseFloat(newOrder.basePrice),
-        urgencyFee: parseFloat(newOrder.urgencyFee) || 0,
-        notarizationFee: parseFloat(newOrder.notarizationFee) || 0,
-        totalPrice: parseFloat(newOrder.totalPrice),
-        estimatedDelivery: newOrder.estimatedDelivery,
-        files: []
-      }
+      const params: any = { page: pageToFetch, limit: 10, includeInactive };
+      if (statusFilter !== 'all') params.status = statusFilter;
+      if (searchTerm) params.search = searchTerm;
 
-      const response = await createOrder(orderData)
-      
-      // Add the new order to the list
-      const updatedOrders = await getOrders() as any
-      setOrders(updatedOrders.orders)
-      
-      // Reset form and close dialog
-      setNewOrder({
-        clientName: '',
-        clientEmail: '',
-        sourceLanguage: '',
-        targetLanguage: '',
-        documentType: '',
-        wordCount: '',
-        pageCount: '',
-        urgencyLevel: 'standard',
-        needsNotarization: false,
-        specialInstructions: '',
-        basePrice: '',
-        urgencyFee: '',
-        notarizationFee: '',
-        totalPrice: '',
-        estimatedDelivery: ''
-      })
-      setShowCreateDialog(false)
+      console.log('[ORDERS_PAGE] Final API params prepared:', params);
+      console.log('[ORDERS_PAGE] About to call getOrders API function...');
+
+      const response = await getOrders(params);
+
+      console.log('[ORDERS_PAGE] ===== API RESPONSE RECEIVED =====');
+      console.log('[ORDERS_PAGE] Response type:', typeof response);
+      console.log('[ORDERS_PAGE] Response:', response);
+
+      if (response && response.success) {
+        console.log('[ORDERS_PAGE] API call successful!');
+        console.log('[ORDERS_PAGE] Orders received:', response.orders?.length || 0);
+        console.log('[ORDERS_PAGE] Setting orders state...');
+        setOrders(response.orders || []);
+        console.log('[ORDERS_PAGE] Setting totalPages state...');
+        setTotalPages(response.totalPages || 1);
+        console.log('[ORDERS_PAGE] Setting currentPage state...');
+        setCurrentPage(response.currentPage || 1);
+        console.log('[ORDERS_PAGE] State updates completed');
+      } else {
+        console.error('[ORDERS_PAGE] API call failed - response.success is false:', response);
+        toast({ variant: "destructive", title: "Lỗi", description: "Không thể tải danh sách đơn hàng" });
+      }
+    } catch (error) {
+      console.error('[ORDERS_PAGE] ===== ERROR IN FETCH ORDERS =====');
+      console.error('[ORDERS_PAGE] Error type:', typeof error);
+      console.error('[ORDERS_PAGE] Error:', error);
+      console.error('[ORDERS_PAGE] Error message:', error instanceof Error ? error.message : 'Unknown error');
+      console.error('[ORDERS_PAGE] Error stack:', error instanceof Error ? error.stack : 'No stack trace');
 
       toast({
-        title: "Success",
-        description: "Order created successfully",
-      })
-    } catch (error: any) {
-      toast({
-        title: "Error",
-        description: error.message,
         variant: "destructive",
-      })
+        title: "Lỗi",
+        description: error instanceof Error ? error.message : "Không thể tải danh sách đơn hàng"
+      });
     } finally {
-      setCreateLoading(false)
+      console.log('[ORDERS_PAGE] Setting loading to false...');
+      setLoading(false);
+      console.log('[ORDERS_PAGE] fetchOrders function completed');
     }
-  }
+  }, [statusFilter, searchTerm, includeInactive, toast]);
 
-  const filteredOrders = orders.filter(order => {
-    const matchesSearch = order.clientName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                         order.clientEmail.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                         order._id.toLowerCase().includes(searchTerm.toLowerCase())
-    const matchesStatus = statusFilter === 'all' || order.status === statusFilter
-    return matchesSearch && matchesStatus
-  })
+  // First useEffect - for currentPage changes
+  useEffect(() => {
+    console.log('[ORDERS_PAGE] ===== USEEFFECT 1 TRIGGERED (currentPage) =====');
+    console.log('[ORDERS_PAGE] currentPage changed to:', currentPage);
+    console.log('[ORDERS_PAGE] Setting up timeout for currentPage change...');
 
-  if (loading) {
-    return (
-      <div className="space-y-6">
-        <div className="animate-pulse">
-          <div className="h-8 bg-gray-200 rounded w-48 mb-4"></div>
-          <div className="h-64 bg-gray-200 rounded"></div>
+    const handler = setTimeout(() => {
+      console.log('[ORDERS_PAGE] Timeout handler executing for currentPage:', currentPage);
+      console.log('[ORDERS_PAGE] Calling fetchOrders from currentPage useEffect...');
+      fetchOrders(currentPage);
+    }, 300);
+
+    return () => {
+      console.log('[ORDERS_PAGE] Cleanup timeout for currentPage');
+      clearTimeout(handler);
+    };
+  }, [currentPage, fetchOrders]);
+
+  // Second useEffect - for filter changes
+  useEffect(() => {
+    console.log('[ORDERS_PAGE] ===== USEEFFECT 2 TRIGGERED (filters) =====');
+    console.log('[ORDERS_PAGE] Filters changed:', { statusFilter, searchTerm, includeInactive });
+    console.log('[ORDERS_PAGE] Setting up timeout for filter change...');
+
+    const handler = setTimeout(() => {
+      console.log('[ORDERS_PAGE] Timeout handler executing for filters change');
+      if (currentPage !== 1) {
+        console.log('[ORDERS_PAGE] Resetting to page 1 due to filter change');
+        setCurrentPage(1);
+      } else {
+        console.log('[ORDERS_PAGE] Already on page 1, fetching orders directly');
+        console.log('[ORDERS_PAGE] Calling fetchOrders from filters useEffect...');
+        fetchOrders(1);
+      }
+    }, 300);
+
+    return () => {
+      console.log('[ORDERS_PAGE] Cleanup timeout for filters');
+      clearTimeout(handler);
+    };
+  }, [statusFilter, searchTerm, includeInactive, currentPage, fetchOrders]);
+
+  // Third useEffect - component mount
+  useEffect(() => {
+    console.log('[ORDERS_PAGE] ===== COMPONENT MOUNT USEEFFECT =====');
+    console.log('[ORDERS_PAGE] Component mounted, triggering initial data load...');
+
+    // Force initial load
+    console.log('[ORDERS_PAGE] Calling fetchOrders directly on mount...');
+    fetchOrders(1);
+  }, []); // Empty dependency array - only runs on mount
+
+  const handleViewDetails = (order: Order) => {
+    console.log('[ORDERS_PAGE] handleViewDetails called for order:', order._id);
+    setSelectedOrder(order);
+    setShowDetailsDialog(true);
+  };
+
+  const handleEditOrder = (order: Order) => {
+    console.log('[ORDERS_PAGE] handleEditOrder called for order:', order._id);
+    setSelectedOrder(order);
+    setShowEditDialog(true);
+  };
+
+  const handleDiscountClick = (order: Order) => {
+    console.log('[ORDERS_PAGE] handleDiscountClick called for order:', order._id);
+    setSelectedOrder(order);
+    setDiscountForm({
+      customerDiscount: order.discountPercentCustomer || 0,
+      contractorDiscount: order.discountPercentContractor || 0
+    });
+    setShowDiscountDialog(true);
+  };
+
+  const handleApplyDiscount = async () => {
+    if (!selectedOrder) return;
+    console.log('[ORDERS_PAGE] handleApplyDiscount called for order:', selectedOrder._id);
+    try {
+      const discountData: ApplyDiscountRequest = {
+        customerDiscount: discountForm.customerDiscount,
+        contractorDiscount: discountForm.contractorDiscount
+      };
+      console.log('[ORDERS_PAGE] Applying discount:', discountData);
+      const response = await applyDiscountToOrder(selectedOrder._id, discountData);
+      if (response.success) {
+        console.log('[ORDERS_PAGE] Discount applied successfully');
+        toast({ title: "Thành công", description: "Chiết khấu đã được áp dụng" });
+        setShowDiscountDialog(false);
+        fetchOrders(currentPage);
+      }
+    } catch (error) {
+      console.error('[ORDERS_PAGE] Error applying discount:', error);
+      toast({ variant: "destructive", title: "Lỗi", description: error instanceof Error ? error.message : "Không thể áp dụng chiết khấu" });
+    }
+  };
+
+  const handleOrderUpdated = () => {
+    console.log('[ORDERS_PAGE] handleOrderUpdated called');
+    fetchOrders(currentPage);
+  };
+
+  const handleOrderCreated = () => {
+    console.log('[ORDERS_PAGE] handleOrderCreated called');
+    fetchOrders(1);
+  };
+
+  const handleMarkAsFailure = async () => {
+    if (!selectedOrder) return;
+    console.log('[ORDERS_PAGE] handleMarkAsFailure called for order:', selectedOrder._id);
+    if (!failureReason) {
+      console.log('[ORDERS_PAGE] No failure reason provided');
+      toast({ variant: "destructive", title: "Lỗi", description: "Vui lòng chọn lý do" });
+      return;
+    }
+    if (failureReason === 'other' && !failureNote.trim()) {
+      console.log('[ORDERS_PAGE] Other reason selected but no note provided');
+      toast({ variant: "destructive", title: "Lỗi", description: "Vui lòng nhập ghi chú cho lý do 'Khác'" });
+      return;
+    }
+    try {
+      const failureData: MarkFailureRequest = { status: failureType, reason: failureReason as any, note: failureNote };
+      console.log('[ORDERS_PAGE] Marking order as failure:', failureData);
+      const response = await markOrderAsFailure(selectedOrder._id, failureData);
+      if (response.success) {
+        console.log('[ORDERS_PAGE] Order marked as failure successfully');
+        toast({ title: "Thành công", description: response.message });
+        setShowFailureDialog(false);
+        fetchOrders(currentPage);
+      }
+    } catch (error) {
+      console.error('[ORDERS_PAGE] Error marking order as failure:', error);
+      toast({ variant: "destructive", title: "Lỗi", description: error instanceof Error ? error.message : "Thao tác thất bại" });
+    }
+  };
+
+  const handleReopenOrder = async (order: Order) => {
+    console.log('[ORDERS_PAGE] handleReopenOrder called for order:', order._id);
+    try {
+      const response = await reopenOrder(order._id);
+      if (response.success) {
+        console.log('[ORDERS_PAGE] Order reopened successfully');
+        toast({ title: "Thành công", description: response.message });
+        fetchOrders(currentPage);
+      }
+    } catch (error) {
+      console.error('[ORDERS_PAGE] Error reopening order:', error);
+      toast({ variant: "destructive", title: "Lỗi", description: error instanceof Error ? error.message : "Không thể khôi phục" });
+    }
+  };
+
+  const handleDeleteOrder = async (orderId: string) => {
+    console.log('[ORDERS_PAGE] handleDeleteOrder called for order:', orderId);
+    try {
+      const response = await deleteOrder(orderId);
+      if (response.success) {
+        console.log('[ORDERS_PAGE] Order deleted successfully');
+        toast({ title: "Thành công", description: "Đã xóa đơn hàng" });
+        fetchOrders(currentPage);
+      }
+    } catch (error) {
+      console.error('[ORDERS_PAGE] Error deleting order:', error);
+      toast({ variant: "destructive", title: "Lỗi", description: error instanceof Error ? error.message : "Không thể xóa" });
+    }
+  };
+
+  const getStatusBadge = (status: string) => {
+    const statusConfig = {
+      'new': { variant: 'secondary' as const, label: 'Mới' },
+      'lost': { variant: 'destructive' as const, label: 'Thất bại' },
+      'cancelled': { variant: 'destructive' as const, label: 'Đã hủy' }
+      // Add other statuses for a complete mapping
+    };
+    const config = statusConfig[status as keyof typeof statusConfig] || { variant: 'outline' as const, label: status };
+    return <Badge variant={config.variant}>{config.label}</Badge>;
+  };
+
+  const formatCurrency = (amount?: number) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(amount || 0);
+  const formatDate = (dateString?: string) => dateString ? new Date(dateString).toLocaleDateString('vi-VN') : 'N/A';
+
+  const getDiscountDisplay = (order: Order) => {
+    const discount = order.discountPercentCustomer || 0;
+    return discount > 0 ? `-${discount}%` : '—';
+  };
+
+  const getTotalPriceDisplay = (order: Order) => {
+    const finalPrice = order.pricing?.customer?.total || 0;
+    const originalPrice = (order.pricing?.customer?.subtotal || 0) + (order.pricing?.customer?.extraSealFee || 0) + (order.pricing?.customer?.urgencyFee || 0);
+
+    if (finalPrice < originalPrice) {
+      return (
+        <div className="flex flex-col text-right">
+          <span className="font-medium text-green-600">{formatCurrency(finalPrice)}</span>
+          <span className="text-xs text-gray-500 line-through">{formatCurrency(originalPrice)}</span>
         </div>
-      </div>
-    )
-  }
+      );
+    }
+    return <span className="font-medium">{formatCurrency(finalPrice)}</span>;
+  };
+
+  const openFailureDialog = (order: Order, type: 'lost' | 'cancelled') => {
+    console.log('[ORDERS_PAGE] openFailureDialog called for order:', order._id, 'type:', type);
+    setSelectedOrder(order);
+    setFailureType(type);
+    setFailureReason('');
+    setFailureNote('');
+    setShowFailureDialog(true);
+  };
+
+  console.log('[ORDERS_PAGE] ===== ABOUT TO RENDER JSX =====');
+  console.log('[ORDERS_PAGE] Final render state:', {
+    ordersCount: orders.length,
+    loading,
+    totalPages,
+    currentPage
+  });
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <h1 className="text-3xl font-bold bg-gradient-to-r from-blue-600 to-indigo-600 bg-clip-text text-transparent">
-          Orders Management
-        </h1>
-        <Dialog open={showCreateDialog} onOpenChange={setShowCreateDialog}>
-          <DialogTrigger asChild>
-            <Button className="bg-gradient-to-r from-blue-500 to-indigo-600 hover:from-blue-600 hover:to-indigo-700">
-              <Plus className="mr-2 h-4 w-4" />
-              New Order
-            </Button>
-          </DialogTrigger>
-          <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto bg-white dark:bg-gray-900">
-            <DialogHeader>
-              <DialogTitle>Create New Order</DialogTitle>
-              <DialogDescription>
-                Fill in the details to create a new translation order
-              </DialogDescription>
-            </DialogHeader>
-            <form onSubmit={handleCreateOrder} className="space-y-4">
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <Label htmlFor="clientName">Client Name *</Label>
-                  <Input
-                    id="clientName"
-                    value={newOrder.clientName}
-                    onChange={(e) => setNewOrder({...newOrder, clientName: e.target.value})}
-                    required
-                  />
-                </div>
-                <div>
-                  <Label htmlFor="clientEmail">Client Email *</Label>
-                  <Input
-                    id="clientEmail"
-                    type="email"
-                    value={newOrder.clientEmail}
-                    onChange={(e) => setNewOrder({...newOrder, clientEmail: e.target.value})}
-                    required
-                  />
-                </div>
-                <div>
-                  <Label htmlFor="sourceLanguage">Source Language *</Label>
-                  <Select value={newOrder.sourceLanguage} onValueChange={(value) => setNewOrder({...newOrder, sourceLanguage: value})}>
-                    <SelectTrigger>
-                      <SelectValue placeholder="Select source language" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="English">English</SelectItem>
-                      <SelectItem value="Spanish">Spanish</SelectItem>
-                      <SelectItem value="French">French</SelectItem>
-                      <SelectItem value="German">German</SelectItem>
-                      <SelectItem value="Chinese">Chinese</SelectItem>
-                      <SelectItem value="Japanese">Japanese</SelectItem>
-                      <SelectItem value="Korean">Korean</SelectItem>
-                      <SelectItem value="Vietnamese">Vietnamese</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div>
-                  <Label htmlFor="targetLanguage">Target Language *</Label>
-                  <Select value={newOrder.targetLanguage} onValueChange={(value) => setNewOrder({...newOrder, targetLanguage: value})}>
-                    <SelectTrigger>
-                      <SelectValue placeholder="Select target language" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="English">English</SelectItem>
-                      <SelectItem value="Spanish">Spanish</SelectItem>
-                      <SelectItem value="French">French</SelectItem>
-                      <SelectItem value="German">German</SelectItem>
-                      <SelectItem value="Chinese">Chinese</SelectItem>
-                      <SelectItem value="Japanese">Japanese</SelectItem>
-                      <SelectItem value="Korean">Korean</SelectItem>
-                      <SelectItem value="Vietnamese">Vietnamese</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div>
-                  <Label htmlFor="documentType">Document Type *</Label>
-                  <Select value={newOrder.documentType} onValueChange={(value) => setNewOrder({...newOrder, documentType: value})}>
-                    <SelectTrigger>
-                      <SelectValue placeholder="Select document type" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="Legal">Legal</SelectItem>
-                      <SelectItem value="Medical">Medical</SelectItem>
-                      <SelectItem value="Technical">Technical</SelectItem>
-                      <SelectItem value="Business">Business</SelectItem>
-                      <SelectItem value="Academic">Academic</SelectItem>
-                      <SelectItem value="Personal">Personal</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div>
-                  <Label htmlFor="urgencyLevel">Urgency Level</Label>
-                  <Select value={newOrder.urgencyLevel} onValueChange={(value) => setNewOrder({...newOrder, urgencyLevel: value})}>
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="standard">Standard</SelectItem>
-                      <SelectItem value="urgent">Urgent</SelectItem>
-                      <SelectItem value="express">Express</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div>
-                  <Label htmlFor="wordCount">Word Count *</Label>
-                  <Input
-                    id="wordCount"
-                    type="number"
-                    value={newOrder.wordCount}
-                    onChange={(e) => setNewOrder({...newOrder, wordCount: e.target.value})}
-                    required
-                  />
-                </div>
-                <div>
-                  <Label htmlFor="pageCount">Page Count *</Label>
-                  <Input
-                    id="pageCount"
-                    type="number"
-                    value={newOrder.pageCount}
-                    onChange={(e) => setNewOrder({...newOrder, pageCount: e.target.value})}
-                    required
-                  />
-                </div>
-                <div>
-                  <Label htmlFor="basePrice">Base Price *</Label>
-                  <Input
-                    id="basePrice"
-                    type="number"
-                    step="0.01"
-                    value={newOrder.basePrice}
-                    onChange={(e) => setNewOrder({...newOrder, basePrice: e.target.value})}
-                    required
-                  />
-                </div>
-                <div>
-                  <Label htmlFor="urgencyFee">Urgency Fee</Label>
-                  <Input
-                    id="urgencyFee"
-                    type="number"
-                    step="0.01"
-                    value={newOrder.urgencyFee}
-                    onChange={(e) => setNewOrder({...newOrder, urgencyFee: e.target.value})}
-                  />
-                </div>
-                <div>
-                  <Label htmlFor="notarizationFee">Notarization Fee</Label>
-                  <Input
-                    id="notarizationFee"
-                    type="number"
-                    step="0.01"
-                    value={newOrder.notarizationFee}
-                    onChange={(e) => setNewOrder({...newOrder, notarizationFee: e.target.value})}
-                  />
-                </div>
-                <div>
-                  <Label htmlFor="totalPrice">Total Price *</Label>
-                  <Input
-                    id="totalPrice"
-                    type="number"
-                    step="0.01"
-                    value={newOrder.totalPrice}
-                    onChange={(e) => setNewOrder({...newOrder, totalPrice: e.target.value})}
-                    required
-                  />
-                </div>
-                <div>
-                  <Label htmlFor="estimatedDelivery">Estimated Delivery *</Label>
-                  <Input
-                    id="estimatedDelivery"
-                    type="date"
-                    value={newOrder.estimatedDelivery}
-                    onChange={(e) => setNewOrder({...newOrder, estimatedDelivery: e.target.value})}
-                    required
-                  />
-                </div>
-              </div>
-              
-              <div className="flex items-center space-x-2">
-                <Checkbox
-                  id="needsNotarization"
-                  checked={newOrder.needsNotarization}
-                  onCheckedChange={(checked) => setNewOrder({...newOrder, needsNotarization: checked as boolean})}
-                />
-                <Label htmlFor="needsNotarization">Needs Notarization</Label>
-              </div>
-
-              <div>
-                <Label htmlFor="specialInstructions">Special Instructions</Label>
-                <Textarea
-                  id="specialInstructions"
-                  value={newOrder.specialInstructions}
-                  onChange={(e) => setNewOrder({...newOrder, specialInstructions: e.target.value})}
-                  placeholder="Any special instructions for this order..."
-                />
-              </div>
-
-              <div className="flex justify-end space-x-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setShowCreateDialog(false)}
-                  disabled={createLoading}
-                >
-                  Cancel
-                </Button>
-                <Button type="submit" disabled={createLoading}>
-                  {createLoading ? 'Creating...' : 'Create Order'}
-                </Button>
-              </div>
-            </form>
-          </DialogContent>
-        </Dialog>
+      <div className="flex justify-between items-center">
+        <h1 className="text-3xl font-bold">Quản lý đơn hàng</h1>
+        <Button onClick={() => setShowCreateDialog(true)}><Plus className="h-4 w-4 mr-2" />Tạo đơn hàng mới</Button>
       </div>
 
-      {/* Filters */}
-      <Card className="bg-white/80 dark:bg-gray-900/80 backdrop-blur-sm">
-        <CardHeader>
-          <CardTitle className="text-lg">Filters</CardTitle>
-        </CardHeader>
+      <Card>
+        <CardHeader><CardTitle>Bộ lọc và tìm kiếm</CardTitle></CardHeader>
         <CardContent>
-          <div className="flex gap-4">
-            <div className="flex-1">
-              <div className="relative">
-                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
-                <Input
-                  placeholder="Search orders, clients..."
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  className="pl-10"
-                />
-              </div>
+          <div className="flex flex-col md:flex-row gap-4 items-center">
+            <div className="flex-1 relative">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 h-4 w-4" />
+              <Input placeholder="Tìm theo mã ĐH, tên, email..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} className="pl-10" />
             </div>
             <Select value={statusFilter} onValueChange={setStatusFilter}>
-              <SelectTrigger className="w-48">
-                <SelectValue placeholder="Filter by status" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Statuses</SelectItem>
-                <SelectItem value="new">New</SelectItem>
-                <SelectItem value="quoted">Quoted</SelectItem>
-                <SelectItem value="awaiting_payment">Awaiting Payment</SelectItem>
-                <SelectItem value="paid">Paid</SelectItem>
-                <SelectItem value="in_progress">In Progress</SelectItem>
-                <SelectItem value="completed">Completed</SelectItem>
-                <SelectItem value="delivered">Delivered</SelectItem>
-                <SelectItem value="archived">Archived</SelectItem>
-              </SelectContent>
+              <SelectTrigger className="w-full md:w-52"><SelectValue placeholder="Lọc trạng thái" /></SelectTrigger>
+              <SelectContent>{statusOptions.map(o => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}</SelectContent>
             </Select>
+            <div className="flex items-center space-x-2">
+              <Checkbox id="includeInactive" checked={includeInactive} onCheckedChange={(c) => setIncludeInactive(c as boolean)} />
+              <Label htmlFor="includeInactive">Bao gồm đơn thất bại/hủy</Label>
+            </div>
           </div>
         </CardContent>
       </Card>
 
-      {/* Orders Table */}
-      <Card className="bg-white/80 dark:bg-gray-900/80 backdrop-blur-sm">
-        <CardHeader>
-          <CardTitle>Orders ({filteredOrders.length})</CardTitle>
-          <CardDescription>
-            Manage and track all translation orders
-          </CardDescription>
-        </CardHeader>
+      <Card>
+        <CardHeader><CardTitle>Danh sách đơn hàng</CardTitle><CardDescription>Trang {currentPage} / {totalPages}</CardDescription></CardHeader>
         <CardContent>
           <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Order ID</TableHead>
-                <TableHead>Client</TableHead>
-                <TableHead>Languages</TableHead>
-                <TableHead>Type</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead>Total</TableHead>
-                <TableHead>Delivery</TableHead>
-                <TableHead>Actions</TableHead>
-              </TableRow>
-            </TableHeader>
+            <TableHeader><TableRow>
+                <TableHead>Mã ĐH</TableHead><TableHead>Khách hàng</TableHead><TableHead>Ngôn ngữ</TableHead>
+                <TableHead>Chuyên ngành</TableHead><TableHead>Trạng thái</TableHead>
+                <TableHead className="text-center">Chiết khấu</TableHead><TableHead className="text-right">Tổng tiền</TableHead>
+                <TableHead>Ngày tạo</TableHead><TableHead>Hạn giao</TableHead><TableHead className="text-right">Thao tác</TableHead>
+            </TableRow></TableHeader>
             <TableBody>
-              {filteredOrders.map((order) => (
-                <TableRow key={order._id}>
-                  <TableCell className="font-medium">#{order._id.slice(-6)}</TableCell>
-                  <TableCell>
-                    <div>
-                      <div className="font-medium">{order.clientName}</div>
-                      <div className="text-sm text-gray-500">{order.clientEmail}</div>
-                    </div>
-                  </TableCell>
-                  <TableCell>
-                    <div className="text-sm">
-                      {order.sourceLanguage} → {order.targetLanguage}
-                    </div>
-                  </TableCell>
-                  <TableCell>
-                    <Badge variant="outline">{order.documentType}</Badge>
-                  </TableCell>
-                  <TableCell>
-                    <Badge className={statusColors[order.status]}>
-                      {order.status.replace('_', ' ')}
-                    </Badge>
-                  </TableCell>
-                  <TableCell className="font-medium">${order.totalPrice}</TableCell>
-                  <TableCell>
-                    <div className="text-sm">
-                      {new Date(order.estimatedDelivery).toLocaleDateString()}
-                    </div>
-                  </TableCell>
-                  <TableCell>
-                    <div className="flex gap-2">
-                      <Dialog>
-                        <DialogTrigger asChild>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => setSelectedOrder(order)}
-                          >
-                            <Eye className="h-4 w-4" />
-                          </Button>
-                        </DialogTrigger>
-                        <DialogContent className="max-w-2xl bg-white dark:bg-gray-900">
-                          <DialogHeader>
-                            <DialogTitle>Order Details</DialogTitle>
-                            <DialogDescription>
-                              Order #{selectedOrder?._id.slice(-6)}
-                            </DialogDescription>
-                          </DialogHeader>
-                          {selectedOrder && (
-                            <div className="space-y-4">
-                              <div className="grid grid-cols-2 gap-4">
-                                <div>
-                                  <label className="text-sm font-medium">Client</label>
-                                  <p>{selectedOrder.clientName}</p>
-                                  <p className="text-sm text-gray-500">{selectedOrder.clientEmail}</p>
-                                </div>
-                                <div>
-                                  <label className="text-sm font-medium">Languages</label>
-                                  <p>{selectedOrder.sourceLanguage} → {selectedOrder.targetLanguage}</p>
-                                </div>
-                                <div>
-                                  <label className="text-sm font-medium">Document Type</label>
-                                  <p>{selectedOrder.documentType}</p>
-                                </div>
-                                <div>
-                                  <label className="text-sm font-medium">Word Count</label>
-                                  <p>{selectedOrder.wordCount} words ({selectedOrder.pageCount} pages)</p>
-                                </div>
-                                <div>
-                                  <label className="text-sm font-medium">Urgency</label>
-                                  <p className="capitalize">{selectedOrder.urgencyLevel}</p>
-                                </div>
-                                <div>
-                                  <label className="text-sm font-medium">Notarization</label>
-                                  <p>{selectedOrder.needsNotarization ? 'Required' : 'Not required'}</p>
-                                </div>
-                              </div>
-                              
-                              <div>
-                                <label className="text-sm font-medium">Special Instructions</label>
-                                <p className="text-sm">{selectedOrder.specialInstructions || 'None'}</p>
-                              </div>
-
-                              <div>
-                                <label className="text-sm font-medium">Pricing Breakdown</label>
-                                <div className="space-y-1 text-sm">
-                                  <div className="flex justify-between">
-                                    <span>Base Price:</span>
-                                    <span>${selectedOrder.basePrice}</span>
-                                  </div>
-                                  {selectedOrder.urgencyFee > 0 && (
-                                    <div className="flex justify-between">
-                                      <span>Urgency Fee:</span>
-                                      <span>${selectedOrder.urgencyFee}</span>
-                                    </div>
-                                  )}
-                                  {selectedOrder.notarizationFee > 0 && (
-                                    <div className="flex justify-between">
-                                      <span>Notarization Fee:</span>
-                                      <span>${selectedOrder.notarizationFee}</span>
-                                    </div>
-                                  )}
-                                  <div className="flex justify-between font-medium border-t pt-1">
-                                    <span>Total:</span>
-                                    <span>${selectedOrder.totalPrice}</span>
-                                  </div>
-                                </div>
-                              </div>
-
-                              <div className="flex gap-2">
-                                <Select
-                                  value={selectedOrder.status}
-                                  onValueChange={(value) => handleStatusUpdate(selectedOrder._id, value)}
-                                >
-                                  <SelectTrigger className="w-48">
-                                    <SelectValue />
-                                  </SelectTrigger>
-                                  <SelectContent>
-                                    <SelectItem value="new">New</SelectItem>
-                                    <SelectItem value="quoted">Quoted</SelectItem>
-                                    <SelectItem value="awaiting_payment">Awaiting Payment</SelectItem>
-                                    <SelectItem value="paid">Paid</SelectItem>
-                                    <SelectItem value="in_progress">In Progress</SelectItem>
-                                    <SelectItem value="completed">Completed</SelectItem>
-                                    <SelectItem value="delivered">Delivered</SelectItem>
-                                    <SelectItem value="archived">Archived</SelectItem>
-                                  </SelectContent>
-                                </Select>
-                              </div>
-                            </div>
+              {loading ? (
+                <TableRow><TableCell colSpan={10} className="h-24 text-center"><RefreshCw className="h-6 w-6 animate-spin inline-block" /></TableCell></TableRow>
+              ) : orders.length > 0 ? (
+                orders.map(order => {
+                  console.log('[ORDERS_PAGE] Rendering order row:', order._id, order.clientName);
+                  return (
+                    <TableRow key={order._id}>
+                      <TableCell className="font-medium">#{order.orderNumber}</TableCell>
+                      <TableCell><div><div className="font-medium">{order.clientName}</div><div className="text-sm text-gray-500">{order.clientEmail}</div></div></TableCell>
+                      <TableCell><span className="font-mono text-sm">{formatLanguagePairShort(order.sourceLanguage, order.targetLanguage)}</span></TableCell>
+                      <TableCell>{order.documentType}</TableCell>
+                      <TableCell>{getStatusBadge(order.status)}</TableCell>
+                      <TableCell className="text-center">
+                          <span className={`font-medium cursor-pointer hover:bg-gray-100 dark:hover:bg-gray-800 px-2 py-1 rounded transition-colors ${order.discountPercentCustomer ? 'text-orange-600' : 'text-gray-400'}`} onClick={() => handleDiscountClick(order)}>
+                              {getDiscountDisplay(order)}
+                          </span>
+                      </TableCell>
+                      <TableCell className="text-right">{getTotalPriceDisplay(order)}</TableCell>
+                      <TableCell>{formatDate(order.createdAt)}</TableCell>
+                      <TableCell>{formatDate(order.estimatedDelivery)}</TableCell>
+                      <TableCell className="text-right">
+                        <DropdownMenu><DropdownMenuTrigger asChild><Button variant="ghost" className="h-8 w-8 p-0"><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger><DropdownMenuContent align="end">
+                          <DropdownMenuLabel>Thao tác</DropdownMenuLabel><DropdownMenuSeparator />
+                          <DropdownMenuItem onClick={() => handleViewDetails(order)}><Eye className="mr-2 h-4 w-4" />Xem chi tiết</DropdownMenuItem>
+                          <DropdownMenuItem onClick={() => handleEditOrder(order)}><Edit className="mr-2 h-4 w-4" />Chỉnh sửa</DropdownMenuItem><DropdownMenuSeparator />
+                          {(order.status === 'lost' || order.status === 'cancelled') ? (
+                            <DropdownMenuItem onClick={() => handleReopenOrder(order)}><RefreshCw className="mr-2 h-4 w-4" />Khôi phục</DropdownMenuItem>
+                          ) : (
+                            <><DropdownMenuItem onClick={() => openFailureDialog(order, 'lost')}><AlertTriangle className="mr-2 h-4 w-4" />Đánh dấu thất bại</DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => openFailureDialog(order, 'cancelled')}><XCircle className="mr-2 h-4 w-4" />Đánh dấu hủy</DropdownMenuItem></>
                           )}
-                        </DialogContent>
-                      </Dialog>
-                    </div>
-                  </TableCell>
-                </TableRow>
-              ))}
+                          <DropdownMenuSeparator /><AlertDialog><AlertDialogTrigger asChild><DropdownMenuItem onSelect={e => e.preventDefault()} className="text-red-600"><Trash2 className="mr-2 h-4 w-4" />Xóa đơn hàng</DropdownMenuItem></AlertDialogTrigger><AlertDialogContent>
+                            <AlertDialogHeader><AlertDialogTitle>Xác nhận xóa</AlertDialogTitle><AlertDialogDescription>Bạn có chắc muốn xóa vĩnh viễn đơn hàng #{order.orderNumber}? Hành động này không thể hoàn tác.</AlertDialogDescription></AlertDialogHeader>
+                            <AlertDialogFooter><AlertDialogCancel>Hủy</AlertDialogCancel><AlertDialogAction onClick={() => handleDeleteOrder(order._id)}>Xóa</AlertDialogAction></AlertDialogFooter>
+                          </AlertDialogContent></AlertDialog>
+                        </DropdownMenuContent></DropdownMenu>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })
+              ) : (
+                <TableRow><TableCell colSpan={10} className="h-24 text-center">Không tìm thấy đơn hàng nào.</TableCell></TableRow>
+              )}
             </TableBody>
           </Table>
+          {totalPages > 1 && (
+            <div className="flex justify-center items-center mt-6 space-x-2">
+              <Button variant="outline" size="sm" onClick={() => setCurrentPage(p => Math.max(p - 1, 1))} disabled={currentPage === 1}>Trước</Button>
+              <span className="text-sm">Trang {currentPage} / {totalPages}</span>
+              <Button variant="outline" size="sm" onClick={() => setCurrentPage(p => Math.min(p + 1, totalPages))} disabled={currentPage === totalPages}>Sau</Button>
+            </div>
+          )}
         </CardContent>
       </Card>
+
+      {/* Dialogs */}
+      <OrderCreateDialog open={showCreateDialog} onOpenChange={setShowCreateDialog} onOrderCreated={handleOrderCreated} />
+      {selectedOrder && <OrderDetailsDialog order={selectedOrder} open={showDetailsDialog} onOpenChange={setShowDetailsDialog} />}
+      {selectedOrder && <OrderEditDialog order={selectedOrder} open={showEditDialog} onOpenChange={setShowEditDialog} onOrderUpdated={handleOrderUpdated} />}
+
+      <Dialog open={showDiscountDialog} onOpenChange={setShowDiscountDialog}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle><div className="flex items-center gap-2"><Percent className="h-5 w-5" />Áp dụng Chiết khấu - ĐH #{selectedOrder?.orderNumber}</div></DialogTitle>
+            <DialogDescription>Điều chỉnh tỉ lệ chiết khấu cho khách hàng.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div><Label htmlFor="customerDiscount">Chiết khấu khách hàng (%)</Label><Input id="customerDiscount" type="number" min="0" max="100" value={discountForm.customerDiscount} onChange={(e) => setDiscountForm(prev => ({ ...prev, customerDiscount: parseFloat(e.target.value) || 0 }))} /></div>
+            <div><Label htmlFor="contractorDiscount">Chiết khấu CTV (%)</Label><Input id="contractorDiscount" type="number" min="0" max="100" value={discountForm.contractorDiscount} onChange={(e) => setDiscountForm(prev => ({ ...prev, contractorDiscount: parseFloat(e.target.value) || 0 }))} /></div>
+          </div>
+          <DialogFooter><Button variant="outline" onClick={() => setShowDiscountDialog(false)}>Hủy</Button><Button onClick={handleApplyDiscount}>Áp dụng</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={showFailureDialog} onOpenChange={setShowFailureDialog}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Đánh dấu đơn hàng #{selectedOrder?.orderNumber} là {failureType === 'lost' ? 'Thất bại' : 'Đã hủy'}</DialogTitle>
+            <DialogDescription>Vui lòng cung cấp lý do để phục vụ cho việc báo cáo sau này.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div><Label htmlFor="failureReason">Lý do *</Label><Select value={failureReason} onValueChange={setFailureReason}>
+              <SelectTrigger><SelectValue placeholder="Chọn một lý do..." /></SelectTrigger>
+              <SelectContent>{failureReasonOptions.map(opt => <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>)}</SelectContent>
+            </Select></div>
+            {failureReason === 'other' && (<div><Label htmlFor="failureNote">Ghi chú (nếu có)</Label><Textarea id="failureNote" value={failureNote} onChange={e => setFailureNote(e.target.value)} /></div>)}
+          </div>
+          <DialogFooter><Button variant="ghost" onClick={() => setShowFailureDialog(false)}>Hủy</Button><Button variant="destructive" onClick={handleMarkAsFailure}>Xác nhận</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
-  )
-}
+  );
+};
+
+export default Orders;

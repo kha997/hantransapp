@@ -2,367 +2,458 @@ import { useEffect, useState } from 'react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { Progress } from '@/components/ui/progress'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import {
-  FileText,
-  Upload,
-  Download,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@/components/ui/dialog'
+import {
   Clock,
-  CheckCircle,
   DollarSign,
-  Calendar,
   Star,
-  AlertCircle
+  FileText,
+  CheckCircle,
+  AlertCircle,
+  User,
+  Settings,
+  Plus,
+  UserPlus
 } from 'lucide-react'
-import { getContractorTasks } from '@/api/contractors'
+import { getContractorTasks, createContractor, getContractorById, updateContractor } from '@/api/contractors'
 import { useToast } from '@/hooks/useToast'
-
-const priorityColors = {
-  low: 'bg-green-100 text-green-800 dark:bg-green-900/20 dark:text-green-300',
-  medium: 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/20 dark:text-yellow-300',
-  high: 'bg-red-100 text-red-800 dark:bg-red-900/20 dark:text-red-300'
-}
+import { useAuth } from '@/contexts/AuthContext'
+import { useNavigate } from 'react-router-dom'
 
 export function ContractorPortal() {
   const [tasks, setTasks] = useState<any[]>([])
+  const [contractorProfile, setContractorProfile] = useState<any>(null)
   const [loading, setLoading] = useState(true)
+  const [profileSetupOpen, setProfileSetupOpen] = useState(false)
+  const [contractorNotFound, setContractorNotFound] = useState(false)
   const { toast } = useToast()
+  const { user } = useAuth()
+  const navigate = useNavigate()
+
+  // Profile form state
+  const [profileForm, setProfileForm] = useState({
+    name: user?.name || '',
+    email: user?.email || '',
+    phone: '',
+    languagePairs: [{ source: '', target: '' }],
+    specializations: [],
+    certifications: [],
+    ratePerWord: 0,
+    ratePerPage: 0,
+    notes: ''
+  })
 
   useEffect(() => {
-    const fetchTasks = async () => {
+    if (!user?._id) {
+      setLoading(false)
+      return
+    }
+
+    const fetchContractorData = async () => {
       try {
-        const response = await getContractorTasks('contractor1') as any
-        setTasks(response.tasks)
+        console.log('[CONTRACTOR_PORTAL] Attempting to fetch contractor tasks for user ID:', user._id)
+        const tasksResponse = await getContractorTasks(user._id) as any
+        setTasks(tasksResponse.tasks || [])
+        setContractorNotFound(false)
+        console.log('[CONTRACTOR_PORTAL] Contractor tasks fetched successfully:', tasksResponse.tasks?.length || 0)
+
+        // Try to get contractor profile
+        try {
+          const profileResponse = await getContractorById(user._id) as any
+          setContractorProfile(profileResponse.contractor)
+          console.log('[CONTRACTOR_PORTAL] Contractor profile found')
+        } catch (profileError) {
+          console.log('[CONTRACTOR_PORTAL] Contractor profile not found, will show setup form')
+          setContractorNotFound(true)
+        }
       } catch (error: any) {
-        toast({
-          title: "Error",
-          description: error.message,
-          variant: "destructive",
-        })
+        console.error('[CONTRACTOR_PORTAL] Error fetching contractor tasks:', error)
+        if (error.message.includes('Contractor not found') || error.message.includes('404')) {
+          console.log('[CONTRACTOR_PORTAL] Contractor profile not found for user:', user.email)
+          setContractorNotFound(true)
+        } else {
+          toast({
+            title: "Error",
+            description: error.message || "Failed to load contractor data",
+            variant: "destructive",
+          })
+        }
       } finally {
         setLoading(false)
       }
     }
+    fetchContractorData()
+  }, [user?._id, toast])
 
-    fetchTasks()
-  }, [toast])
+  const handleCreateProfile = async () => {
+    try {
+      console.log('[CONTRACTOR_PORTAL] Creating contractor profile:', profileForm)
+      
+      // Validate required fields
+      if (!profileForm.name || !profileForm.email || !profileForm.phone || 
+          !profileForm.ratePerWord || !profileForm.ratePerPage ||
+          profileForm.languagePairs.length === 0 ||
+          !profileForm.languagePairs[0].source || !profileForm.languagePairs[0].target) {
+        toast({
+          title: "Validation Error",
+          description: "Please fill in all required fields including at least one language pair",
+          variant: "destructive",
+        })
+        return
+      }
 
-  const mockEarnings = {
-    thisMonth: 2450,
-    lastMonth: 2180,
-    totalEarnings: 15420,
-    pendingPayment: 680
+      const response = await createContractor(profileForm) as any
+      setContractorProfile(response.contractor)
+      setContractorNotFound(false)
+      setProfileSetupOpen(false)
+      
+      toast({
+        title: "Success",
+        description: "Contractor profile created successfully!",
+      })
+
+      // Refresh tasks after profile creation
+      const tasksResponse = await getContractorTasks(user._id) as any
+      setTasks(tasksResponse.tasks || [])
+    } catch (error: any) {
+      console.error('[CONTRACTOR_PORTAL] Error creating contractor profile:', error)
+      toast({
+        title: "Error",
+        description: error.message || "Failed to create contractor profile",
+        variant: "destructive",
+      })
+    }
   }
 
-  const mockStats = {
-    completedJobs: 127,
-    qualityRating: 4.8,
-    onTimeDelivery: 95,
-    activeJobs: 3
+  const addLanguagePair = () => {
+    setProfileForm(prev => ({
+      ...prev,
+      languagePairs: [...prev.languagePairs, { source: '', target: '' }]
+    }))
   }
+
+  const updateLanguagePair = (index: number, field: 'source' | 'target', value: string) => {
+    setProfileForm(prev => ({
+      ...prev,
+      languagePairs: prev.languagePairs.map((pair, i) => 
+        i === index ? { ...pair, [field]: value } : pair
+      )
+    }))
+  }
+
+  const activeTasks = tasks.filter(task => task.status === 'in_progress')
+  const completedTasks = tasks.filter(task => task.status === 'completed')
+  const totalEarnings = tasks.reduce((sum, task) => sum + (task.earnings || 0), 0)
 
   if (loading) {
+    return <div className="space-y-6">Loading...</div>
+  }
+
+  // Show profile setup if contractor not found
+  if (contractorNotFound && !contractorProfile) {
     return (
       <div className="space-y-6">
-        <div className="animate-pulse">
-          <div className="h-8 bg-gray-200 rounded w-48 mb-4"></div>
-          <div className="h-64 bg-gray-200 rounded"></div>
-        </div>
+        <h1 className="text-3xl font-bold">
+          Welcome, {user?.email?.split('@')[0]}!
+        </h1>
+        <Card className="max-w-4xl mx-auto">
+          <CardHeader className="text-center">
+            <div className="mx-auto w-12 h-12 bg-blue-100 rounded-full flex items-center justify-center mb-4">
+              <UserPlus className="h-6 w-6 text-blue-600" />
+            </div>
+            <CardTitle className="text-2xl">Complete Your Contractor Profile</CardTitle>
+            <CardDescription className="text-base">
+              Set up your contractor profile to start receiving translation assignments
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="name">Full Name *</Label>
+                <Input
+                  id="name"
+                  value={profileForm.name}
+                  onChange={(e) => setProfileForm(prev => ({ ...prev, name: e.target.value }))}
+                  placeholder="Enter your full name"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="email">Email *</Label>
+                <Input
+                  id="email"
+                  type="email"
+                  value={profileForm.email}
+                  onChange={(e) => setProfileForm(prev => ({ ...prev, email: e.target.value }))}
+                  placeholder="Enter your email"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="phone">Phone *</Label>
+                <Input
+                  id="phone"
+                  value={profileForm.phone}
+                  onChange={(e) => setProfileForm(prev => ({ ...prev, phone: e.target.value }))}
+                  placeholder="Enter your phone number"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="ratePerWord">Rate per Word (USD) *</Label>
+                <Input
+                  id="ratePerWord"
+                  type="number"
+                  step="0.01"
+                  value={profileForm.ratePerWord}
+                  onChange={(e) => setProfileForm(prev => ({ ...prev, ratePerWord: parseFloat(e.target.value) || 0 }))}
+                  placeholder="0.10"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="ratePerPage">Rate per Page (USD) *</Label>
+                <Input
+                  id="ratePerPage"
+                  type="number"
+                  step="0.01"
+                  value={profileForm.ratePerPage}
+                  onChange={(e) => setProfileForm(prev => ({ ...prev, ratePerPage: parseFloat(e.target.value) || 0 }))}
+                  placeholder="25.00"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-4">
+              <Label>Language Pairs *</Label>
+              {profileForm.languagePairs.map((pair, index) => (
+                <div key={index} className="grid grid-cols-2 gap-2">
+                  <Select
+                    value={pair.source}
+                    onValueChange={(value) => updateLanguagePair(index, 'source', value)}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Source Language" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="en">English</SelectItem>
+                      <SelectItem value="vi">Vietnamese</SelectItem>
+                      <SelectItem value="zh">Chinese</SelectItem>
+                      <SelectItem value="ja">Japanese</SelectItem>
+                      <SelectItem value="ko">Korean</SelectItem>
+                      <SelectItem value="fr">French</SelectItem>
+                      <SelectItem value="de">German</SelectItem>
+                      <SelectItem value="es">Spanish</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <Select
+                    value={pair.target}
+                    onValueChange={(value) => updateLanguagePair(index, 'target', value)}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Target Language" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="en">English</SelectItem>
+                      <SelectItem value="vi">Vietnamese</SelectItem>
+                      <SelectItem value="zh">Chinese</SelectItem>
+                      <SelectItem value="ja">Japanese</SelectItem>
+                      <SelectItem value="ko">Korean</SelectItem>
+                      <SelectItem value="fr">French</SelectItem>
+                      <SelectItem value="de">German</SelectItem>
+                      <SelectItem value="es">Spanish</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              ))}
+              <Button type="button" variant="outline" onClick={addLanguagePair}>
+                <Plus className="h-4 w-4 mr-2" />
+                Add Language Pair
+              </Button>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="notes">Additional Notes</Label>
+              <Textarea
+                id="notes"
+                value={profileForm.notes}
+                onChange={(e) => setProfileForm(prev => ({ ...prev, notes: e.target.value }))}
+                placeholder="Any additional information about your expertise, certifications, etc."
+                rows={3}
+              />
+            </div>
+
+            <div className="flex justify-center">
+              <Button onClick={handleCreateProfile} size="lg">
+                <UserPlus className="h-4 w-4 mr-2" />
+                Create Contractor Profile
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
       </div>
     )
   }
 
+  // Show contractor dashboard
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <h1 className="text-3xl font-bold bg-gradient-to-r from-blue-600 to-indigo-600 bg-clip-text text-transparent">
-          Contractor Portal
+      <div className="flex justify-between items-center">
+        <h1 className="text-3xl font-bold">
+          Welcome back, {contractorProfile?.name || user?.email?.split('@')[0]}!
         </h1>
-        <Button className="bg-gradient-to-r from-green-500 to-emerald-600 hover:from-green-600 hover:to-emerald-700">
-          Update Availability
+        <Button variant="outline" onClick={() => setProfileSetupOpen(true)}>
+          <Settings className="h-4 w-4 mr-2" />
+          Edit Profile
         </Button>
       </div>
 
-      {/* Quick Stats */}
+      {/* Stats Cards */}
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-        <Card className="bg-gradient-to-br from-blue-50 to-indigo-50 dark:from-blue-900/20 dark:to-indigo-900/20">
+        <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Active Jobs</CardTitle>
-            <FileText className="h-4 w-4 text-blue-600" />
+            <Clock className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{mockStats.activeJobs}</div>
+            <div className="text-2xl font-bold">{activeTasks.length}</div>
             <p className="text-xs text-muted-foreground">
-              2 due this week
+              Currently in progress
             </p>
           </CardContent>
         </Card>
-
-        <Card className="bg-gradient-to-br from-green-50 to-emerald-50 dark:from-green-900/20 dark:to-emerald-900/20">
+        <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">This Month</CardTitle>
-            <DollarSign className="h-4 w-4 text-green-600" />
+            <CardTitle className="text-sm font-medium">This Month Earnings</CardTitle>
+            <DollarSign className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">${mockEarnings.thisMonth}</div>
+            <div className="text-2xl font-bold">${totalEarnings}</div>
             <p className="text-xs text-muted-foreground">
-              +12% from last month
+              From {completedTasks.length} completed jobs
             </p>
           </CardContent>
         </Card>
-
-        <Card className="bg-gradient-to-br from-yellow-50 to-orange-50 dark:from-yellow-900/20 dark:to-orange-900/20">
+        <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Quality Rating</CardTitle>
-            <Star className="h-4 w-4 text-yellow-600" />
+            <Star className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{mockStats.qualityRating}/5</div>
+            <div className="text-2xl font-bold">{contractorProfile?.qualityRating?.toFixed(1) || '0.0'}</div>
             <p className="text-xs text-muted-foreground">
-              Based on {mockStats.completedJobs} jobs
+              Out of 5.0 stars
             </p>
           </CardContent>
         </Card>
-
-        <Card className="bg-gradient-to-br from-purple-50 to-pink-50 dark:from-purple-900/20 dark:to-pink-900/20">
+        <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">On-time Delivery</CardTitle>
-            <Clock className="h-4 w-4 text-purple-600" />
+            <CheckCircle className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{mockStats.onTimeDelivery}%</div>
+            <div className="text-2xl font-bold">{contractorProfile?.deadlineCompliance || 0}%</div>
             <p className="text-xs text-muted-foreground">
-              Excellent performance
+              Delivery rate
             </p>
           </CardContent>
         </Card>
       </div>
 
-      <Tabs defaultValue="tasks" className="space-y-4">
-        <TabsList className="grid w-full grid-cols-3">
-          <TabsTrigger value="tasks">My Tasks</TabsTrigger>
-          <TabsTrigger value="earnings">Earnings</TabsTrigger>
-          <TabsTrigger value="profile">Profile</TabsTrigger>
+      {/* Tasks Section */}
+      <Tabs defaultValue="active" className="space-y-4">
+        <TabsList>
+          <TabsTrigger value="active">Active Tasks ({activeTasks.length})</TabsTrigger>
+          <TabsTrigger value="completed">Completed ({completedTasks.length})</TabsTrigger>
         </TabsList>
-
-        <TabsContent value="tasks" className="space-y-4">
-          <div className="grid gap-6">
-            {tasks.map((task, index) => (
-              <Card key={task.orderId} className="bg-white/80 dark:bg-gray-900/80 backdrop-blur-sm">
+        <TabsContent value="active" className="space-y-4">
+          {activeTasks.length === 0 ? (
+            <Card>
+              <CardContent className="flex flex-col items-center justify-center py-8">
+                <FileText className="h-12 w-12 text-muted-foreground mb-4" />
+                <h3 className="text-lg font-semibold mb-2">No Active Tasks</h3>
+                <p className="text-muted-foreground text-center">
+                  You don't have any active translation tasks at the moment.
+                  New assignments will appear here when available.
+                </p>
+              </CardContent>
+            </Card>
+          ) : (
+            activeTasks.map((task) => (
+              <Card key={task._id}>
                 <CardHeader>
-                  <div className="flex items-center justify-between">
-                    <CardTitle className="flex items-center gap-2">
-                      <FileText className="h-5 w-5" />
-                      {task.title}
-                    </CardTitle>
-                    <div className="flex gap-2">
-                      <Badge className={task.status === 'in_progress' ? 'bg-orange-100 text-orange-800' : 'bg-blue-100 text-blue-800'}>
-                        {task.status.replace('_', ' ')}
-                      </Badge>
-                      <Badge className={priorityColors[index === 0 ? 'high' : 'medium']}>
-                        {index === 0 ? 'High' : 'Medium'} Priority
-                      </Badge>
+                  <div className="flex justify-between items-start">
+                    <div>
+                      <CardTitle className="text-lg">{task.title}</CardTitle>
+                      <CardDescription>
+                        Due: {new Date(task.deadline).toLocaleDateString()}
+                      </CardDescription>
                     </div>
+                    <Badge variant="secondary">{task.status}</Badge>
                   </div>
-                  <CardDescription>
-                    Order #{task.orderId.slice(-6)} • Due: {new Date(task.deadline).toLocaleDateString()}
-                  </CardDescription>
                 </CardHeader>
-                <CardContent className="space-y-4">
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                    <div>
-                      <p className="text-sm text-gray-600 dark:text-gray-400">Word Count</p>
-                      <p className="font-semibold">1,500 words</p>
-                    </div>
-                    <div>
-                      <p className="text-sm text-gray-600 dark:text-gray-400">Rate</p>
-                      <p className="font-semibold">$0.12/word</p>
-                    </div>
-                    <div>
-                      <p className="text-sm text-gray-600 dark:text-gray-400">Total Value</p>
-                      <p className="font-semibold">$180</p>
-                    </div>
-                  </div>
-
-                  <div>
-                    <div className="flex items-center justify-between mb-2">
-                      <span className="text-sm font-medium">Progress</span>
-                      <span className="text-sm text-gray-500">
-                        {task.status === 'in_progress' ? '60%' : '0%'}
-                      </span>
-                    </div>
-                    <Progress value={task.status === 'in_progress' ? 60 : 0} className="h-2" />
-                  </div>
-
-                  <div className="flex gap-2">
-                    <Button size="sm" className="bg-blue-600 hover:bg-blue-700">
-                      <Download className="mr-2 h-4 w-4" />
-                      Download Source
+                <CardContent>
+                  <p className="text-sm text-muted-foreground mb-4">{task.description}</p>
+                  <div className="flex justify-between items-center">
+                    <span className="text-sm font-medium">
+                      Estimated: ${task.earnings}
+                    </span>
+                    <Button size="sm">
+                      View Details
                     </Button>
-                    {task.status === 'in_progress' && (
-                      <Button size="sm" variant="outline">
-                        <Upload className="mr-2 h-4 w-4" />
-                        Upload Progress
-                      </Button>
-                    )}
+                  </div>
+                </CardContent>
+              </Card>
+            ))
+          )}
+        </TabsContent>
+        <TabsContent value="completed" className="space-y-4">
+          {completedTasks.length === 0 ? (
+            <Card>
+              <CardContent className="flex flex-col items-center justify-center py-8">
+                <CheckCircle className="h-12 w-12 text-muted-foreground mb-4" />
+                <h3 className="text-lg font-semibold mb-2">No Completed Tasks</h3>
+                <p className="text-muted-foreground text-center">
+                  Your completed translation tasks will appear here.
+                </p>
+              </CardContent>
+            </Card>
+          ) : (
+            completedTasks.map((task) => (
+              <Card key={task._id}>
+                <CardHeader>
+                  <div className="flex justify-between items-start">
+                    <div>
+                      <CardTitle className="text-lg">{task.title}</CardTitle>
+                      <CardDescription>
+                        Completed: {new Date(task.completedAt).toLocaleDateString()}
+                      </CardDescription>
+                    </div>
+                    <Badge variant="default">{task.status}</Badge>
+                  </div>
+                </CardHeader>
+                <CardContent>
+                  <div className="flex justify-between items-center">
+                    <span className="text-sm font-medium">
+                      Earned: ${task.earnings}
+                    </span>
                     <Button size="sm" variant="outline">
                       View Details
                     </Button>
                   </div>
-
-                  {new Date(task.deadline) < new Date(Date.now() + 24 * 60 * 60 * 1000) && (
-                    <div className="flex items-center gap-2 p-3 bg-red-50 dark:bg-red-900/20 rounded-lg">
-                      <AlertCircle className="h-4 w-4 text-red-500" />
-                      <span className="text-sm text-red-700 dark:text-red-300">
-                        Deadline approaching! Due in less than 24 hours.
-                      </span>
-                    </div>
-                  )}
                 </CardContent>
               </Card>
-            ))}
-          </div>
-        </TabsContent>
-
-        <TabsContent value="earnings" className="space-y-4">
-          <div className="grid gap-6 md:grid-cols-2">
-            <Card className="bg-white/80 dark:bg-gray-900/80 backdrop-blur-sm">
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <DollarSign className="h-5 w-5" />
-                  Earnings Overview
-                </CardTitle>
-                <CardDescription>
-                  Your earnings and payment history
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <p className="text-sm text-gray-600 dark:text-gray-400">This Month</p>
-                    <p className="text-2xl font-bold text-green-600">${mockEarnings.thisMonth}</p>
-                  </div>
-                  <div>
-                    <p className="text-sm text-gray-600 dark:text-gray-400">Last Month</p>
-                    <p className="text-2xl font-bold">${mockEarnings.lastMonth}</p>
-                  </div>
-                  <div>
-                    <p className="text-sm text-gray-600 dark:text-gray-400">Total Earnings</p>
-                    <p className="text-2xl font-bold">${mockEarnings.totalEarnings}</p>
-                  </div>
-                  <div>
-                    <p className="text-sm text-gray-600 dark:text-gray-400">Pending Payment</p>
-                    <p className="text-2xl font-bold text-orange-600">${mockEarnings.pendingPayment}</p>
-                  </div>
-                </div>
-                <Button className="w-full">Request Payment</Button>
-              </CardContent>
-            </Card>
-
-            <Card className="bg-white/80 dark:bg-gray-900/80 backdrop-blur-sm">
-              <CardHeader>
-                <CardTitle>Recent Payments</CardTitle>
-                <CardDescription>
-                  Your payment history
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="space-y-3">
-                  {[
-                    { date: '2024-01-10', amount: 450, status: 'paid' },
-                    { date: '2024-01-05', amount: 320, status: 'paid' },
-                    { date: '2024-01-01', amount: 180, status: 'pending' }
-                  ].map((payment, index) => (
-                    <div key={index} className="flex items-center justify-between p-3 rounded-lg bg-gray-50 dark:bg-gray-800/50">
-                      <div>
-                        <p className="font-medium">${payment.amount}</p>
-                        <p className="text-sm text-gray-500">{new Date(payment.date).toLocaleDateString()}</p>
-                      </div>
-                      <Badge className={payment.status === 'paid' ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800'}>
-                        {payment.status}
-                      </Badge>
-                    </div>
-                  ))}
-                </div>
-              </CardContent>
-            </Card>
-          </div>
-        </TabsContent>
-
-        <TabsContent value="profile" className="space-y-4">
-          <div className="grid gap-6 md:grid-cols-2">
-            <Card className="bg-white/80 dark:bg-gray-900/80 backdrop-blur-sm">
-              <CardHeader>
-                <CardTitle>Profile Information</CardTitle>
-                <CardDescription>
-                  Your professional details and qualifications
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div>
-                  <p className="text-sm text-gray-600 dark:text-gray-400">Name</p>
-                  <p className="font-medium">Alice Johnson</p>
-                </div>
-                <div>
-                  <p className="text-sm text-gray-600 dark:text-gray-400">Email</p>
-                  <p className="font-medium">alice@translator.com</p>
-                </div>
-                <div>
-                  <p className="text-sm text-gray-600 dark:text-gray-400">Specializations</p>
-                  <div className="flex flex-wrap gap-1 mt-1">
-                    <Badge variant="outline">Legal</Badge>
-                    <Badge variant="outline">Medical</Badge>
-                    <Badge variant="outline">Technical</Badge>
-                  </div>
-                </div>
-                <div>
-                  <p className="text-sm text-gray-600 dark:text-gray-400">Language Pairs</p>
-                  <div className="flex flex-wrap gap-1 mt-1">
-                    <Badge variant="outline">EN → VI</Badge>
-                    <Badge variant="outline">VI → EN</Badge>
-                  </div>
-                </div>
-                <Button className="w-full">Edit Profile</Button>
-              </CardContent>
-            </Card>
-
-            <Card className="bg-white/80 dark:bg-gray-900/80 backdrop-blur-sm">
-              <CardHeader>
-                <CardTitle>Performance Metrics</CardTitle>
-                <CardDescription>
-                  Your performance statistics
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div>
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-sm font-medium">Quality Rating</span>
-                    <span className="text-sm">{mockStats.qualityRating}/5.0</span>
-                  </div>
-                  <Progress value={mockStats.qualityRating * 20} className="h-2" />
-                </div>
-
-                <div>
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-sm font-medium">On-time Delivery</span>
-                    <span className="text-sm">{mockStats.onTimeDelivery}%</span>
-                  </div>
-                  <Progress value={mockStats.onTimeDelivery} className="h-2" />
-                </div>
-
-                <div>
-                  <p className="text-sm text-gray-600 dark:text-gray-400">Total Jobs Completed</p>
-                  <p className="text-2xl font-bold">{mockStats.completedJobs}</p>
-                </div>
-
-                <div>
-                  <p className="text-sm text-gray-600 dark:text-gray-400">Member Since</p>
-                  <p className="font-medium">May 2023</p>
-                </div>
-              </CardContent>
-            </Card>
-          </div>
+            ))
+          )}
         </TabsContent>
       </Tabs>
     </div>

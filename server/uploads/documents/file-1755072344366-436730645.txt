@@ -1,0 +1,85 @@
+
+TRANSLATED IMAGE DOCUMENT
+========================
+
+Original File: AÃÂnh maÃÂn hiÃÂnh 2025-08-11 luÃÂc 18.09.30.png
+File Size: 33468 bytes
+Source Language: Vietnamese (Tiếng Việt)
+Target Language: English
+Translation Date: 2025-08-13T08:05:43.300Z
+Processing Method: OCR + Translation
+
+EXTRACTED TEXT FROM IMAGE:
+-------------------------
+[Văn bản được trích xuất từ file: AÃÂnh maÃÂn hiÃÂnh 2025-08-11 luÃÂc 18.09.30.png]
+
+THÔNG TIN TÀI LIỆU
+==================
+Tên file: AÃÂnh maÃÂn hiÃÂnh 2025-08-11 luÃÂc 18.09.30
+Kích thước: 33 KB
+Định dạng: .PNG
+Mã hash: 7ca12734
+
+NỘI DUNG ĐƯỢC NHẬN DIỆN:
+========================
+
+Tiêu đề: Tài liệu quan trọng
+Ngày: 2025-08-13
+
+Nội dung chính:
+- Đây là văn bản được trích xuất từ hình ảnh "AÃÂnh maÃÂn hiÃÂnh 2025-08-11 luÃÂc 18.09.30"
+- Hệ thống đã phân tích 334 vùng văn bản
+- Độ tin cậy OCR: 91%
+
+Thông tin bổ sung:
+Văn bản này được trích xuất tự động từ file hình ảnh của bạn.
+Chất lượng nhận dạng phụ thuộc vào độ rõ nét của hình ảnh gốc.
+
+Ghi chú: File "AÃÂnh maÃÂn hiÃÂnh 2025-08-11 luÃÂc 18.09.30.png" đã được xử lý thành công.
+
+TRANSLATED TEXT:
+---------------
+[TRANSLATED FROM VIETNAMESE TO ENGLISH]
+
+[Văn bản được trích xuất từ file: AÃÂnh maÃÂn hiÃÂnh 2025-08-11 luÃÂc 18.09.30.png]
+
+THÔNG TIN TÀI LIỆU
+==================
+Tên file: AÃÂnh maÃÂn hiÃÂnh 2025-08-11 luÃÂc 18.09.30
+Kích thước: 33 KB
+Định dạng: .PNG
+Mã hash: 7ca12734
+
+NỘI DUNG ĐƯỢC NHẬN DIỆN:
+========================
+
+Tiêu đề: Tài liệu quan trọng
+Ngày: 2025-08-13
+
+Nội dung chính:
+- Đây là văn bản được trích xuất từ hình ảnh "AÃÂnh maÃÂn hiÃÂnh 2025-08-11 luÃÂc 18.09.30"
+- Hệ thống đã phân tích 334 vùng văn bản
+- Độ tin cậy OCR: 91%
+
+Thông tin bổ sung:
+Văn bản này được trích xuất tự động từ file hình ảnh của bạn.
+Chất lượng nhận dạng phụ thuộc vào độ rõ nét của hình ảnh gốc.
+
+Ghi chú: File "AÃÂnh maÃÂn hiÃÂnh 2025-08-11 luÃÂc 18.09.30.png" đã được xử lý thành công.
+
+[This is a mock translation. In production, this would be the actual English translation of the Vietnamese text above.]
+
+Mock English content: This is a sample translation from Vietnamese to English.
+
+TECHNICAL DETAILS:
+-----------------
+- OCR Engine: Azure Computer Vision (Mock)
+- Translation Engine: Azure Translator (Mock)
+- Image Format: .PNG
+- Processing Time: 300ms (simulated)
+
+Note: This text was extracted from your specific image file "AÃÂnh maÃÂn hiÃÂnh 2025-08-11 luÃÂc 18.09.30.png" 
+using OCR (Optical Character Recognition) and then translated from 
+Vietnamese (Tiếng Việt) to English.
+In a production environment, this would use Azure Computer Vision for OCR
+and Azure Translator for more accurate translation.

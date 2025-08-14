@@ -3,14 +3,15 @@ const Client = require('../models/Client');
 const Contractor = require('../models/Contractor');
 const Order = require('../models/Order');
 const PricingRule = require('../models/PricingRule');
-const { hashPassword } = require('../utils/password');
+const Notification = require('../models/Notification');
+const { generatePasswordHash } = require('../utils/password');
 
 class SeedService {
-  static async seedAdminUser() {
+  static async seedAdmin() {
     try {
       console.log('SeedService: Starting admin user seeding...');
-      
-      // Check if admin user already exists
+
+      // Check if admin already exists
       const existingAdmin = await User.findOne({ email: 'admin@hanu.com' });
       if (existingAdmin) {
         console.log('SeedService: Admin user already exists');
@@ -18,19 +19,29 @@ class SeedService {
       }
 
       // Create admin user
-      const hashedPassword = await hashPassword('admin123');
-      const adminUser = new User({
-        name: 'Admin User',
+      const adminData = {
         email: 'admin@hanu.com',
-        password: hashedPassword,
+        password: 'admin123',
         role: 'admin',
         company: 'HANU Translation Company',
-        address: '123 Main St, Hanoi, Vietnam'
+        address: {
+          street: '123 Translation Street',
+          city: 'Hanoi',
+          state: 'Hanoi',
+          zipCode: '100000',
+          country: 'Vietnam'
+        }
+      };
+
+      const passwordHash = await generatePasswordHash(adminData.password);
+      const admin = new User({
+        ...adminData,
+        password: passwordHash
       });
 
-      await adminUser.save();
+      await admin.save();
       console.log('SeedService: Admin user created successfully');
-      
+
       return { success: true, message: 'Admin user created successfully' };
     } catch (error) {
       console.error('SeedService: Error seeding admin user:', error);
@@ -41,71 +52,87 @@ class SeedService {
   static async seedPricingRules() {
     try {
       console.log('SeedService: Starting pricing rules seeding...');
-      
+
       // Check if pricing rules already exist
-      const existingRules = await PricingRule.countDocuments({ isActive: true });
-      if (existingRules > 0) {
+      const existingRules = await PricingRule.find({ isActive: true });
+      if (existingRules.length > 0) {
         console.log('SeedService: Pricing rules already exist');
         return { success: true, message: 'Pricing rules already exist' };
       }
 
       const pricingRules = [
         {
-          sourceLanguage: 'English',
-          targetLanguage: 'Vietnamese',
-          documentType: 'General',
-          pricePerWord: 0.15,
-          pricePerPage: 25,
-          urgencyMultiplier: { standard: 1, urgent: 1.3, express: 1.5 },
-          notarizationFee: 10,
-          isActive: true
+          name: 'English to Vietnamese - Standard',
+          sourceLanguage: 'en',
+          targetLanguage: 'vi',
+          documentType: 'general',
+          pricePerWord: 0.08,
+          pricePerPage: 15.0,
+          urgencyMultiplier: 1.0,
+          isActive: true,
+          description: 'Standard rate for English to Vietnamese translation'
         },
         {
-          sourceLanguage: 'Vietnamese',
-          targetLanguage: 'English',
-          documentType: 'General',
+          name: 'Vietnamese to English - Standard',
+          sourceLanguage: 'vi',
+          targetLanguage: 'en',
+          documentType: 'general',
+          pricePerWord: 0.10,
+          pricePerPage: 18.0,
+          urgencyMultiplier: 1.0,
+          isActive: true,
+          description: 'Standard rate for Vietnamese to English translation'
+        },
+        {
+          name: 'English to Vietnamese - Legal',
+          sourceLanguage: 'en',
+          targetLanguage: 'vi',
+          documentType: 'legal',
           pricePerWord: 0.12,
-          pricePerPage: 20,
-          urgencyMultiplier: { standard: 1, urgent: 1.3, express: 1.5 },
-          notarizationFee: 10,
-          isActive: true
+          pricePerPage: 25.0,
+          urgencyMultiplier: 1.0,
+          isActive: true,
+          description: 'Legal document translation rate'
         },
         {
-          sourceLanguage: 'English',
-          targetLanguage: 'Japanese',
-          documentType: 'Technical',
-          pricePerWord: 0.25,
-          pricePerPage: 40,
-          urgencyMultiplier: { standard: 1, urgent: 1.4, express: 1.6 },
-          notarizationFee: 15,
-          isActive: true
+          name: 'English to Vietnamese - Medical',
+          sourceLanguage: 'en',
+          targetLanguage: 'vi',
+          documentType: 'medical',
+          pricePerWord: 0.15,
+          pricePerPage: 30.0,
+          urgencyMultiplier: 1.0,
+          isActive: true,
+          description: 'Medical document translation rate'
         },
         {
-          sourceLanguage: 'English',
-          targetLanguage: 'Vietnamese',
-          documentType: 'Legal',
-          pricePerWord: 0.20,
-          pricePerPage: 35,
-          urgencyMultiplier: { standard: 1, urgent: 1.5, express: 1.8 },
-          notarizationFee: 20,
-          isActive: true
+          name: 'Urgent Translation Surcharge',
+          sourceLanguage: 'any',
+          targetLanguage: 'any',
+          documentType: 'any',
+          pricePerWord: 0.0,
+          pricePerPage: 0.0,
+          urgencyMultiplier: 1.5,
+          isActive: true,
+          description: '50% surcharge for urgent translations (24-48 hours)'
         },
         {
-          sourceLanguage: 'English',
-          targetLanguage: 'Vietnamese',
-          documentType: 'Medical',
-          pricePerWord: 0.18,
-          pricePerPage: 30,
-          urgencyMultiplier: { standard: 1, urgent: 1.4, express: 1.7 },
-          notarizationFee: 15,
-          isActive: true
+          name: 'Express Translation Surcharge',
+          sourceLanguage: 'any',
+          targetLanguage: 'any',
+          documentType: 'any',
+          pricePerWord: 0.0,
+          pricePerPage: 0.0,
+          urgencyMultiplier: 2.0,
+          isActive: true,
+          description: '100% surcharge for express translations (under 24 hours)'
         }
       ];
 
-      await PricingRule.insertMany(pricingRules);
-      console.log('SeedService: Pricing rules created successfully');
-      
-      return { success: true, message: 'Pricing rules created successfully' };
+      const createdRules = await PricingRule.insertMany(pricingRules);
+      console.log(`SeedService: Created ${createdRules.length} pricing rules`);
+
+      return { success: true, message: `Created ${createdRules.length} pricing rules` };
     } catch (error) {
       console.error('SeedService: Error seeding pricing rules:', error);
       throw new Error(`Failed to seed pricing rules: ${error.message}`);
@@ -115,314 +142,193 @@ class SeedService {
   static async seedSampleData() {
     try {
       console.log('SeedService: Starting sample data seeding...');
-      
-      // Check if sample data already exists
-      const existingClients = await Client.countDocuments({ isActive: true });
-      const existingContractors = await Contractor.countDocuments({ isActive: true });
-      const existingOrders = await Order.countDocuments({ isActive: true });
-      
-      if (existingClients > 0 && existingContractors > 0 && existingOrders > 0) {
-        console.log('SeedService: Sample data already exists');
-        return { success: true, message: 'Sample data already exists' };
-      }
 
       // Create sample clients
-      const clients = [
+      const sampleClients = [
+        {
+          name: 'ABC Corporation',
+          email: 'contact@abc-corp.com',
+          phone: '+84-123-456-789',
+          company: 'ABC Corporation',
+          address: {
+            street: '456 Business Ave',
+            city: 'Ho Chi Minh City',
+            state: 'Ho Chi Minh',
+            zipCode: '700000',
+            country: 'Vietnam'
+          },
+          tags: ['corporate', 'regular'],
+          loyaltyStatus: 'gold'
+        },
         {
           name: 'John Smith',
           email: 'john.smith@email.com',
-          phone: '+84901234567',
-          company: 'ABC Corporation',
-          address: '123 Business St, Ho Chi Minh City',
-          clientType: 'Corporate',
-          preferredLanguages: ['English', 'Vietnamese'],
-          discountRate: 5,
-          totalOrders: 0,
-          totalSpent: 0,
-          loyaltyStatus: 'bronze',
-          isActive: true
-        },
+          phone: '+1-555-123-4567',
+          company: 'Individual',
+          address: {
+            street: '123 Main St',
+            city: 'New York',
+            state: 'NY',
+            zipCode: '10001',
+            country: 'USA'
+          },
+          tags: ['individual'],
+          loyaltyStatus: 'silver'
+        }
+      ];
+
+      let createdClients = [];
+      for (const clientData of sampleClients) {
+        const existingClient = await Client.findOne({ email: clientData.email });
+        if (!existingClient) {
+          const client = new Client(clientData);
+          await client.save();
+          createdClients.push(client);
+        }
+      }
+
+      // Create sample contractors
+      const sampleContractors = [
         {
-          name: 'Maria Garcia',
-          email: 'maria.garcia@email.com',
-          phone: '+84901234568',
-          company: 'XYZ Legal Firm',
-          address: '456 Legal Ave, Hanoi',
-          clientType: 'Legal',
-          preferredLanguages: ['English', 'Vietnamese'],
-          discountRate: 10,
-          totalOrders: 0,
-          totalSpent: 0,
-          loyaltyStatus: 'silver',
-          isActive: true
-        },
-        {
-          name: 'Takeshi Yamamoto',
-          email: 'takeshi.yamamoto@email.com',
-          phone: '+84901234569',
-          company: 'Tokyo Tech Solutions',
-          address: '789 Tech Park, Da Nang',
-          clientType: 'Technical',
-          preferredLanguages: ['Japanese', 'English'],
-          discountRate: 0,
-          totalOrders: 0,
-          totalSpent: 0,
-          loyaltyStatus: 'bronze',
-          isActive: true
+          name: 'Nguyen Van A',
+          email: 'nguyen.a@translator.com',
+          phone: '+84-987-654-321',
+          languagePairs: [
+            { source: 'en', target: 'vi', proficiency: 'native' },
+            { source: 'vi', target: 'en', proficiency: 'native' }
+          ],
+          specializations: ['legal', 'business'],
+          ratePerWord: 0.08,
+          ratePerHour: 25.0,
+          availability: 'available',
+          qualityRating: 4.8,
+          completedProjects: 150,
+          onTimeDeliveryRate: 98.5
         },
         {
           name: 'Sarah Johnson',
-          email: 'sarah.johnson@email.com',
-          phone: '+84901234570',
-          company: 'Global Medical Center',
-          address: '321 Health St, Ho Chi Minh City',
-          clientType: 'Medical',
-          preferredLanguages: ['English', 'Vietnamese'],
-          discountRate: 15,
-          totalOrders: 0,
-          totalSpent: 0,
-          loyaltyStatus: 'gold',
-          isActive: true
-        },
-        {
-          name: 'David Wilson',
-          email: 'david.wilson@email.com',
-          phone: '+84901234571',
-          company: 'Individual Client',
-          address: '654 Residential St, Hanoi',
-          clientType: 'Individual',
-          preferredLanguages: ['English', 'Vietnamese'],
-          discountRate: 0,
-          totalOrders: 0,
-          totalSpent: 0,
-          loyaltyStatus: 'bronze',
-          isActive: true
-        }
-      ];
-
-      const createdClients = await Client.insertMany(clients);
-      console.log(`SeedService: Created ${createdClients.length} sample clients`);
-
-      // Create sample contractors
-      const contractors = [
-        {
-          name: 'Nguyen Van A',
-          email: 'nguyen.vana@contractor.com',
-          phone: '+84901111111',
+          email: 'sarah.johnson@translator.com',
+          phone: '+1-555-987-6543',
           languagePairs: [
-            { source: 'English', target: 'Vietnamese' },
-            { source: 'Vietnamese', target: 'English' }
+            { source: 'en', target: 'vi', proficiency: 'fluent' },
+            { source: 'vi', target: 'en', proficiency: 'fluent' }
           ],
-          specializations: ['Legal', 'Business'],
-          certifications: ['Certified Legal Translator', 'Business Translation Certificate'],
+          specializations: ['medical', 'technical'],
           ratePerWord: 0.10,
-          ratePerPage: 15,
-          qualityRating: 4.8,
-          deadlineCompliance: 95,
-          totalJobsCompleted: 0,
-          totalEarnings: 0,
+          ratePerHour: 30.0,
           availability: 'available',
-          isActive: true
-        },
-        {
-          name: 'Tran Thi B',
-          email: 'tran.thib@contractor.com',
-          phone: '+84901111112',
-          languagePairs: [
-            { source: 'English', target: 'Vietnamese' },
-            { source: 'Vietnamese', target: 'English' }
-          ],
-          specializations: ['Medical', 'Technical'],
-          certifications: ['Medical Translation Certificate', 'Technical Translation Diploma'],
-          ratePerWord: 0.12,
-          ratePerPage: 18,
           qualityRating: 4.9,
-          deadlineCompliance: 98,
-          totalJobsCompleted: 0,
-          totalEarnings: 0,
-          availability: 'available',
-          isActive: true
-        },
-        {
-          name: 'Le Van C',
-          email: 'le.vanc@contractor.com',
-          phone: '+84901111113',
-          languagePairs: [
-            { source: 'Japanese', target: 'English' },
-            { source: 'English', target: 'Japanese' }
-          ],
-          specializations: ['Technical', 'Business'],
-          certifications: ['JLPT N1', 'Technical Translation Certificate'],
-          ratePerWord: 0.15,
-          ratePerPage: 25,
-          qualityRating: 4.7,
-          deadlineCompliance: 92,
-          totalJobsCompleted: 0,
-          totalEarnings: 0,
-          availability: 'available',
-          isActive: true
-        },
-        {
-          name: 'Pham Thi D',
-          email: 'pham.thid@contractor.com',
-          phone: '+84901111114',
-          languagePairs: [
-            { source: 'English', target: 'Vietnamese' },
-            { source: 'Vietnamese', target: 'English' }
-          ],
-          specializations: ['General', 'Marketing'],
-          certifications: ['General Translation Certificate'],
-          ratePerWord: 0.08,
-          ratePerPage: 12,
-          qualityRating: 4.5,
-          deadlineCompliance: 88,
-          totalJobsCompleted: 0,
-          totalEarnings: 0,
-          availability: 'available',
-          isActive: true
-        },
-        {
-          name: 'Hoang Van E',
-          email: 'hoang.vane@contractor.com',
-          phone: '+84901111115',
-          languagePairs: [
-            { source: 'English', target: 'Vietnamese' },
-            { source: 'Vietnamese', target: 'English' }
-          ],
-          specializations: ['Legal', 'Government'],
-          certifications: ['Certified Legal Translator', 'Government Translation License'],
-          ratePerWord: 0.14,
-          ratePerPage: 22,
-          qualityRating: 4.6,
-          deadlineCompliance: 90,
-          totalJobsCompleted: 0,
-          totalEarnings: 0,
-          availability: 'available',
-          isActive: true
+          completedProjects: 200,
+          onTimeDeliveryRate: 99.2
         }
       ];
 
-      const createdContractors = await Contractor.insertMany(contractors);
+      let createdContractors = [];
+      for (const contractorData of sampleContractors) {
+        const existingContractor = await Contractor.findOne({ email: contractorData.email });
+        if (!existingContractor) {
+          const contractor = new Contractor(contractorData);
+          await contractor.save();
+          createdContractors.push(contractor);
+        }
+      }
+
+      // Create sample orders if we have clients
+      if (createdClients.length > 0) {
+        const sampleOrders = [
+          {
+            clientId: createdClients[0]._id,
+            orderNumber: 'ORD-2024-001',
+            sourceLanguage: 'en',
+            targetLanguage: 'vi',
+            documentType: 'legal',
+            wordCount: 1500,
+            pageCount: 5,
+            urgency: 'standard',
+            status: 'in_progress',
+            totalPrice: 180.0,
+            deadline: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000), // 7 days from now
+            specialInstructions: 'Please ensure legal terminology is accurate',
+            requiresNotarization: true
+          },
+          {
+            clientId: createdClients[1]._id,
+            orderNumber: 'ORD-2024-002',
+            sourceLanguage: 'vi',
+            targetLanguage: 'en',
+            documentType: 'general',
+            wordCount: 800,
+            pageCount: 3,
+            urgency: 'urgent',
+            status: 'completed',
+            totalPrice: 120.0,
+            deadline: new Date(Date.now() + 2 * 24 * 60 * 60 * 1000), // 2 days from now
+            specialInstructions: 'Standard translation required',
+            requiresNotarization: false
+          }
+        ];
+
+        let createdOrders = [];
+        for (const orderData of sampleOrders) {
+          const existingOrder = await Order.findOne({ orderNumber: orderData.orderNumber });
+          if (!existingOrder) {
+            const order = new Order(orderData);
+            await order.save();
+            createdOrders.push(order);
+          }
+        }
+
+        // Create sample notifications for the admin user
+        const adminUser = await User.findOne({ email: 'admin@hanu.com' });
+        if (adminUser && createdOrders.length > 0) {
+          const sampleNotifications = [
+            {
+              userId: adminUser._id,
+              title: 'New Order Received',
+              message: `Order ${createdOrders[0].orderNumber} has been submitted and is awaiting assignment.`,
+              type: 'order_status',
+              priority: 'medium',
+              relatedEntityType: 'order',
+              relatedEntityId: createdOrders[0]._id,
+              actionUrl: `/orders/${createdOrders[0]._id}`
+            },
+            {
+              userId: adminUser._id,
+              title: 'Order Completed',
+              message: `Order ${createdOrders[1].orderNumber} has been completed and is ready for delivery.`,
+              type: 'order_status',
+              priority: 'high',
+              relatedEntityType: 'order',
+              relatedEntityId: createdOrders[1]._id,
+              actionUrl: `/orders/${createdOrders[1]._id}`
+            },
+            {
+              userId: adminUser._id,
+              title: 'System Maintenance',
+              message: 'Scheduled system maintenance will occur this weekend from 2-4 AM.',
+              type: 'system',
+              priority: 'low',
+              expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000) // Expires in 7 days
+            }
+          ];
+
+          for (const notificationData of sampleNotifications) {
+            await Notification.createNotification(notificationData);
+          }
+
+          console.log(`SeedService: Created ${sampleNotifications.length} sample notifications`);
+        }
+
+        console.log(`SeedService: Created ${createdOrders.length} sample orders`);
+      }
+
+      console.log(`SeedService: Created ${createdClients.length} sample clients`);
       console.log(`SeedService: Created ${createdContractors.length} sample contractors`);
 
-      // Create sample orders with various dates and statuses
-      const orders = [];
-      const statuses = ['completed', 'delivered', 'paid', 'in_progress', 'new'];
-      const documentTypes = ['Legal', 'Medical', 'Technical', 'General', 'Business'];
-      const languagePairs = [
-        { source: 'English', target: 'Vietnamese' },
-        { source: 'Vietnamese', target: 'English' },
-        { source: 'Japanese', target: 'English' },
-        { source: 'English', target: 'Japanese' }
-      ];
-      const urgencyLevels = ['standard', 'urgent', 'express'];
-
-      // Create orders for the last 6 months
-      for (let i = 0; i < 50; i++) {
-        const randomClient = createdClients[Math.floor(Math.random() * createdClients.length)];
-        const randomContractor = createdContractors[Math.floor(Math.random() * createdContractors.length)];
-        const randomLanguagePair = languagePairs[Math.floor(Math.random() * languagePairs.length)];
-        const randomDocumentType = documentTypes[Math.floor(Math.random() * documentTypes.length)];
-        const randomStatus = statuses[Math.floor(Math.random() * statuses.length)];
-        const randomUrgency = urgencyLevels[Math.floor(Math.random() * urgencyLevels.length)];
-
-        // Random date within last 6 months
-        const randomDate = new Date();
-        randomDate.setMonth(randomDate.getMonth() - Math.floor(Math.random() * 6));
-        randomDate.setDate(Math.floor(Math.random() * 28) + 1);
-
-        const wordCount = Math.floor(Math.random() * 2000) + 500; // 500-2500 words
-        const pageCount = Math.ceil(wordCount / 300); // ~300 words per page
-        const basePrice = wordCount * 0.15; // $0.15 per word
-        const urgencyMultiplier = randomUrgency === 'standard' ? 1 : (randomUrgency === 'urgent' ? 1.3 : 1.5);
-        const urgencyFee = basePrice * (urgencyMultiplier - 1);
-        const notarizationFee = Math.random() > 0.7 ? 15 : 0; // 30% chance of notarization
-        const totalPrice = basePrice + urgencyFee + notarizationFee;
-
-        // Set delivery dates for completed/delivered orders
-        let actualDelivery = null;
-        if (['completed', 'delivered'].includes(randomStatus)) {
-          actualDelivery = new Date(randomDate);
-          actualDelivery.setDate(actualDelivery.getDate() + Math.floor(Math.random() * 7) + 1); // 1-7 days later
-        }
-
-        const estimatedDelivery = new Date(randomDate);
-        estimatedDelivery.setDate(estimatedDelivery.getDate() + Math.floor(Math.random() * 5) + 3); // 3-8 days
-
-        const order = {
-          clientId: randomClient._id,
-          clientName: randomClient.name,
-          clientEmail: randomClient.email,
-          sourceLanguage: randomLanguagePair.source,
-          targetLanguage: randomLanguagePair.target,
-          documentType: randomDocumentType,
-          wordCount,
-          pageCount,
-          urgencyLevel: randomUrgency,
-          needsNotarization: notarizationFee > 0,
-          specialInstructions: `Sample order ${i + 1} - ${randomDocumentType} translation`,
-          status: randomStatus,
-          basePrice: Math.round(basePrice),
-          urgencyFee: Math.round(urgencyFee),
-          notarizationFee,
-          totalPrice: Math.round(totalPrice),
-          estimatedDelivery,
-          actualDelivery,
-          assignedContractors: [randomContractor._id],
-          files: [
-            {
-              name: `source_document_${i + 1}.pdf`,
-              url: `/uploads/source_document_${i + 1}.pdf`,
-              type: 'source'
-            }
-          ],
-          createdAt: randomDate,
-          updatedAt: randomDate,
-          isActive: true
-        };
-
-        orders.push(order);
-      }
-
-      const createdOrders = await Order.insertMany(orders);
-      console.log(`SeedService: Created ${createdOrders.length} sample orders`);
-
-      // Update client statistics
-      for (const client of createdClients) {
-        const clientOrders = createdOrders.filter(order => order.clientId.toString() === client._id.toString());
-        const totalSpent = clientOrders.reduce((sum, order) => sum + order.totalPrice, 0);
-        const totalOrders = clientOrders.length;
-        
-        // Get last order date
-        const lastOrder = clientOrders.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))[0];
-        const lastOrderDate = lastOrder ? lastOrder.createdAt : null;
-
-        await Client.findByIdAndUpdate(client._id, {
-          totalOrders,
-          totalSpent: Math.round(totalSpent),
-          lastOrderDate,
-          loyaltyStatus: totalSpent >= 10000 ? 'platinum' : (totalSpent >= 5000 ? 'gold' : (totalSpent >= 1000 ? 'silver' : 'bronze'))
-        });
-      }
-
-      // Update contractor statistics
-      for (const contractor of createdContractors) {
-        const contractorOrders = createdOrders.filter(order => 
-          order.assignedContractors.some(id => id.toString() === contractor._id.toString()) &&
-          ['completed', 'delivered'].includes(order.status)
-        );
-        
-        const totalEarnings = contractorOrders.reduce((sum, order) => sum + (order.totalPrice * 0.6), 0); // 60% to contractor
-        const totalJobs = contractorOrders.length;
-
-        await Contractor.findByIdAndUpdate(contractor._id, {
-          totalJobsCompleted: totalJobs,
-          totalEarnings: Math.round(totalEarnings)
-        });
-      }
-
-      console.log('SeedService: Sample data created and statistics updated successfully');
-      return { success: true, message: 'Sample data created successfully' };
+      return {
+        success: true,
+        message: `Sample data created: ${createdClients.length} clients, ${createdContractors.length} contractors`
+      };
     } catch (error) {
       console.error('SeedService: Error seeding sample data:', error);
       throw new Error(`Failed to seed sample data: ${error.message}`);
@@ -431,24 +337,32 @@ class SeedService {
 
   static async seedAll() {
     try {
-      console.log('SeedService: Starting complete seeding process...');
-      
-      const adminResult = await this.seedAdminUser();
+      console.log('SeedService: Starting complete database seeding...');
+
+      const results = [];
+
+      // Seed admin user
+      const adminResult = await this.seedAdmin();
+      results.push(adminResult);
+
+      // Seed pricing rules
       const pricingResult = await this.seedPricingRules();
-      const sampleDataResult = await this.seedSampleData();
-      
+      results.push(pricingResult);
+
+      // Seed sample data
+      const sampleResult = await this.seedSampleData();
+      results.push(sampleResult);
+
+      console.log('SeedService: Complete database seeding finished successfully');
+
       return {
         success: true,
-        message: 'All seeding completed successfully',
-        results: {
-          admin: adminResult,
-          pricing: pricingResult,
-          sampleData: sampleDataResult
-        }
+        message: 'All data seeded successfully',
+        details: results
       };
     } catch (error) {
       console.error('SeedService: Error in complete seeding:', error);
-      throw new Error(`Failed to complete seeding: ${error.message}`);
+      throw new Error(`Failed to seed all data: ${error.message}`);
     }
   }
 }

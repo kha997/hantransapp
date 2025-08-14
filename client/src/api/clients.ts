@@ -19,15 +19,32 @@ export interface Client {
   updatedAt: string;
 }
 
-// Description: Get all clients with optional filtering
+// Description: Get a list of clients
 // Endpoint: GET /api/clients
-// Request: { clientType?: string, loyaltyStatus?: string, search?: string, page?: number, limit?: number }
-// Response: { success: boolean, data: { clients: Client[], total: number, page: number, totalPages: number }, message: string }
-export const getClients = async (params?: any) => {
+// Request: { page?: number, limit?: number, search?: string }
+// Response: { success: boolean, clients: Array<Client>, total: number, page: number, totalPages: number }
+export const getClients = async (params?: { page?: number; limit?: number; search?: string }) => {
+  console.log('[CLIENTS_API] getClients called with params:', params);
+  
   try {
+    console.log('[CLIENTS_API] Making API request to /api/clients');
     const response = await api.get('/api/clients', { params });
-    return response.data.data;
+    console.log('[CLIENTS_API] Raw API response:', response);
+    console.log('[CLIENTS_API] Response data:', response.data);
+    console.log('[CLIENTS_API] Response data type:', typeof response.data);
+    
+    if (response.data && response.data.clients) {
+      console.log('[CLIENTS_API] Found clients array with length:', response.data.clients.length);
+      console.log('[CLIENTS_API] First few clients:', response.data.clients.slice(0, 3));
+    } else {
+      console.error('[CLIENTS_API] No clients array in response:', response.data);
+    }
+    
+    return response.data;
   } catch (error: any) {
+    console.error('[CLIENTS_API] getClients error:', error);
+    console.error('[CLIENTS_API] Error response:', error.response);
+    console.error('[CLIENTS_API] Error response data:', error.response?.data);
     throw new Error(error?.response?.data?.error || error.message);
   }
 };

@@ -1,135 +1,202 @@
-import { createContext, useContext, useState, useEffect, ReactNode } from "react";
-import { login as apiLogin, register as apiRegister } from "../api/auth";
-import { getUserProfile } from "../api/users";
+import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react'
+import { login as apiLogin, logout as apiLogout, register as apiRegister } from '@/api/auth'
 
-type User = {
-  _id: string;
-  email: string;
-  role: string;
-  company?: string;
-  address?: {
-    street?: string;
-    city?: string;
-    state?: string;
-    zipCode?: string;
-    country?: string;
-  };
-  createdAt: string;
-  lastLoginAt: string;
-  isActive: boolean;
-};
+console.log('[AUTH_CONTEXT] AuthContext.tsx file loading...');
 
-type AuthContextType = {
-  isAuthenticated: boolean;
-  user: User | null;
-  login: (email: string, password: string) => Promise<void>;
-  register: (userData: any) => Promise<void>;
-  logout: () => void;
-  loading: boolean;
-};
+interface User {
+  _id: string
+  email: string
+  role: string
+  name?: string
+}
 
-const AuthContext = createContext<AuthContextType | null>(null);
+interface AuthContextType {
+  user: User | null
+  login: (email: string, password: string) => Promise<void>
+  register: (userData: any) => Promise<void>
+  logout: () => void
+  loading: boolean
+}
 
-export function AuthProvider({ children }: { children: ReactNode }) {
-  const [isAuthenticated, setIsAuthenticated] = useState(() => {
-    return !!localStorage.getItem("accessToken");
-  });
+const AuthContext = createContext<AuthContextType | undefined>(undefined)
+
+interface AuthProviderProps {
+  children: ReactNode
+}
+
+export function AuthProvider({ children }: AuthProviderProps) {
+  console.log('[AUTH_CONTEXT] AuthProvider function called');
+  
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
 
-  // Fetch user profile on app load if token exists
-  useEffect(() => {
-    const fetchUserProfile = async () => {
-      const token = localStorage.getItem("accessToken");
-      if (token && !user) {
-        try {
-          const response = await getUserProfile();
-          if (response.success && response.data) {
-            setUser(response.data);
-            setIsAuthenticated(true);
-          }
-        } catch (error) {
-          console.error("Failed to fetch user profile:", error);
-          // If token is invalid, clear it
-          localStorage.removeItem("accessToken");
-          localStorage.removeItem("refreshToken");
-          setIsAuthenticated(false);
-        }
-      }
-      setLoading(false);
-    };
+  console.log('[AUTH_CONTEXT] Current state - user:', user, 'loading:', loading);
 
-    fetchUserProfile();
-  }, [user]);
+  useEffect(() => {
+    console.log('[AUTH_CONTEXT] useEffect called - checking for stored token');
+    const token = localStorage.getItem('accessToken')
+    
+    if (token) {
+      console.log('[AUTH_CONTEXT] Token found:', token.substring(0, 50) + '...');
+      try {
+        // Split token and decode payload
+        const tokenParts = token.split('.');
+        if (tokenParts.length !== 3) {
+          console.error('[AUTH_CONTEXT] Invalid token format - not 3 parts');
+          localStorage.removeItem('accessToken');
+          localStorage.removeItem('refreshToken');
+          setLoading(false);
+          return;
+        }
+
+        const payload = JSON.parse(atob(tokenParts[1]));
+        console.log('[AUTH_CONTEXT] Decoded token payload:', payload);
+
+        // Construct user object with proper validation
+        const userData: User = {
+          _id: payload.userId || payload.id || payload._id,
+          email: payload.email,
+          role: payload.role,
+          name: payload.name
+        };
+
+        console.log('[AUTH_CONTEXT] Constructed user data:', userData);
+
+        // Validate required fields
+        if (!userData._id || !userData.email || !userData.role) {
+          console.error('[AUTH_CONTEXT] Invalid token payload - missing required fields:', {
+            hasId: !!userData._id,
+            hasEmail: !!userData.email,
+            hasRole: !!userData.role
+          });
+          localStorage.removeItem('accessToken');
+          localStorage.removeItem('refreshToken');
+          setLoading(false);
+          return;
+        }
+
+        setUser(userData);
+        console.log('[AUTH_CONTEXT] User set from token successfully:', userData);
+      } catch (error) {
+        console.error('[AUTH_CONTEXT] Error parsing token:', error);
+        localStorage.removeItem('accessToken');
+        localStorage.removeItem('refreshToken');
+      }
+    } else {
+      console.log('[AUTH_CONTEXT] No token found');
+    }
+    
+    setLoading(false);
+    console.log('[AUTH_CONTEXT] Loading set to false');
+  }, [])
 
   const login = async (email: string, password: string) => {
+    console.log('[AUTH_CONTEXT] Login called for email:', email);
     try {
-      setLoading(true);
-      const response = await apiLogin(email, password);
-      if (response?.refreshToken || response?.accessToken) {
-        localStorage.setItem("refreshToken", response.refreshToken);
-        localStorage.setItem("accessToken", response.accessToken);
+      const response = await apiLogin(email, password)
+      console.log('[AUTH_CONTEXT] Login API response:', response);
+
+      if (response.user && response.accessToken) {
+        // Ensure user object has all required fields
+        const userData: User = {
+          _id: response.user._id || response.user.id,
+          email: response.user.email,
+          role: response.user.role,
+          name: response.user.name
+        };
+
+        console.log('[AUTH_CONTEXT] Setting user from login response:', userData);
+        setUser(userData);
         
-        // Fetch user profile after successful login
-        try {
-          const profileResponse = await getUserProfile();
-          if (profileResponse.success && profileResponse.data) {
-            setUser(profileResponse.data);
-            setIsAuthenticated(true);
-            console.log("User profile loaded:", profileResponse.data);
-          }
-        } catch (profileError) {
-          console.error("Failed to fetch user profile after login:", profileError);
-          // Still set authenticated if login was successful
-          setIsAuthenticated(true);
+        localStorage.setItem('accessToken', response.accessToken);
+        if (response.refreshToken) {
+          localStorage.setItem('refreshToken', response.refreshToken);
         }
+        console.log('[AUTH_CONTEXT] Login successful, user set');
       } else {
-        throw new Error('Login failed');
+        console.error('[AUTH_CONTEXT] Invalid login response - missing user or token');
+        throw new Error('Invalid login response');
       }
-    } catch (error: any) {
-      localStorage.removeItem("refreshToken");
-      localStorage.removeItem("accessToken");
-      setIsAuthenticated(false);
-      setUser(null);
-      throw new Error(error?.message || 'Login failed');
-    } finally {
-      setLoading(false);
+    } catch (error) {
+      console.error('[AUTH_CONTEXT] Login error:', error);
+      throw error
     }
-  };
+  }
 
   const register = async (userData: any) => {
+    console.log('[AUTH_CONTEXT] Register called for:', userData.email);
     try {
-      const response = await apiRegister(userData);
-      // Registration successful, but don't auto-login
-      // User needs to login separately
-    } catch (error: any) {
-      localStorage.removeItem("refreshToken");
-      localStorage.removeItem("accessToken");
-      setIsAuthenticated(false);
-      setUser(null);
-      throw new Error(error?.message || 'Registration failed');
+      const response = await apiRegister(userData)
+      console.log('[AUTH_CONTEXT] Register API response:', response);
+
+      if (response.user && response.accessToken) {
+        // Ensure user object has all required fields
+        const userObj: User = {
+          _id: response.user._id || response.user.id,
+          email: response.user.email,
+          role: response.user.role,
+          name: response.user.name
+        };
+
+        console.log('[AUTH_CONTEXT] Setting user from register response:', userObj);
+        setUser(userObj);
+        
+        localStorage.setItem('accessToken', response.accessToken);
+        console.log('[AUTH_CONTEXT] Registration successful, user set');
+      } else {
+        console.error('[AUTH_CONTEXT] Invalid register response - missing user or token');
+        throw new Error('Invalid registration response');
+      }
+    } catch (error) {
+      console.error('[AUTH_CONTEXT] Register error:', error);
+      throw error
     }
-  };
+  }
 
   const logout = () => {
-    localStorage.removeItem("refreshToken");
-    localStorage.removeItem("accessToken");
-    setIsAuthenticated(false);
-    setUser(null);
-    window.location.reload();
-  };
+    console.log('[AUTH_CONTEXT] Logout called');
+    try {
+      apiLogout()
+      setUser(null)
+      localStorage.removeItem('accessToken')
+      localStorage.removeItem('refreshToken')
+      console.log('[AUTH_CONTEXT] Logout successful');
+    } catch (error) {
+      console.error('[AUTH_CONTEXT] Logout error:', error);
+    }
+  }
+
+  const value = {
+    user,
+    login,
+    register,
+    logout,
+    loading
+  }
+
+  console.log('[AUTH_CONTEXT] AuthProvider rendering with value:', {
+    user: user ? { _id: user._id, email: user.email, role: user.role } : null,
+    loading
+  });
 
   return (
-    <AuthContext.Provider value={{ isAuthenticated, user, login, register, logout, loading }}>
+    <AuthContext.Provider value={value}>
       {children}
     </AuthContext.Provider>
-  );
+  )
 }
 
 export function useAuth() {
-  const context = useContext(AuthContext);
-  if (!context) {
-    throw new Error("useAuth must be used within an AuthProvider");
+  console.log('[AUTH_CONTEXT] useAuth called');
+  const context = useContext(AuthContext)
+  if (context === undefined) {
+    console.error('[AUTH_CONTEXT] useAuth must be used within an AuthProvider');
+    throw new Error('useAuth must be used within an AuthProvider')
   }
-  return context;
+  console.log('[AUTH_CONTEXT] useAuth returning context with user:', 
+    context.user ? { _id: context.user._id, email: context.user.email, role: context.user.role } : null
+  );
+  return context
 }
+
+console.log('[AUTH_CONTEXT] AuthContext.tsx file loaded successfully');

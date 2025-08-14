@@ -1,0 +1,21 @@
+
+TRANSLATION NOTICE
+==================
+
+Original File: AÃÂnh maÃÂn hiÃÂnh 2025-08-11 luÃÂc 18.09.30.png
+File Type: .png
+Source Language: Vietnamese (Tiếng Việt)
+Target Language: English
+Translation Date: 2025-08-13T07:41:52.646Z
+
+This file type is not directly supported for content translation in the current implementation.
+The original file has been processed, but the content translation requires manual handling.
+
+For production use, this file type would be processed through appropriate
+document parsing libraries and Azure Translation services.
+
+Mock translation result:
+This is sample content translated from Vietnamese to English. In a real production environment, this would be the accurate translation of the original document with full context and appropriate formatting.
+
+Note: This is a placeholder translation file. In a real production environment,
+the content would be extracted from the original file and properly translated.

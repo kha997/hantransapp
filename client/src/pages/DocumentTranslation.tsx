@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -26,8 +26,12 @@ export function DocumentTranslation() {
   const [supportedLanguages, setSupportedLanguages] = useState<{ [key: string]: string }>({});
   const [isTranslating, setIsTranslating] = useState(false);
   const [translationResult, setTranslationResult] = useState<any>(null);
+  const [translatedFileBlob, setTranslatedFileBlob] = useState<Blob | null>(null);
   const [progress, setProgress] = useState(0);
   const { toast } = useToast();
+  
+  // Add ref for file input
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const fetchLanguages = async () => {
@@ -62,18 +66,20 @@ export function DocumentTranslation() {
         return;
       }
 
-      // Validate file size (10MB limit)
-      if (file.size > 10 * 1024 * 1024) {
+      // Increase file size limit to 200MB
+      if (file.size > 200 * 1024 * 1024) {
         toast({
           title: "File Too Large",
-          description: "Please select a file smaller than 10MB",
+          description: "Please select a file smaller than 200MB",
           variant: "destructive",
         });
         return;
       }
 
+      console.log(`DocumentTranslation: Selected file: ${file.name} (${(file.size / 1024 / 1024).toFixed(2)} MB)`);
       setSelectedFile(file);
       setTranslationResult(null);
+      setTranslatedFileBlob(null);
     }
   };
 
@@ -96,36 +102,50 @@ export function DocumentTranslation() {
       return;
     }
 
+    const fileSizeMB = (selectedFile.size / 1024 / 1024).toFixed(2);
+    console.log(`DocumentTranslation: Starting translation of ${selectedFile.name} (${fileSizeMB} MB)`);
+
     setIsTranslating(true);
     setProgress(0);
     setTranslationResult(null);
+    setTranslatedFileBlob(null);
 
-    // Simulate progress updates
+    // Simulate progress updates with longer intervals for large files
     const progressInterval = setInterval(() => {
       setProgress(prev => {
         if (prev >= 90) {
           clearInterval(progressInterval);
           return 90;
         }
-        return prev + 10;
+        return prev + 5; // Slower progress for large files
       });
-    }, 500);
+    }, 1000); // Update every second
 
     try {
+      console.log(`DocumentTranslation: Calling translateDocument API for ${fileSizeMB} MB file`);
+      
       const result = await translateDocument({
         file: selectedFile,
         sourceLanguage,
         targetLanguage
       });
 
+      console.log(`DocumentTranslation: Translation completed successfully for ${fileSizeMB} MB file`);
       setProgress(100);
       setTranslationResult(result);
+
+      // Store the translated file blob for download
+      if (result.translatedFileBlob) {
+        setTranslatedFileBlob(result.translatedFileBlob);
+        console.log(`DocumentTranslation: Translated file blob stored (${(result.translatedFileBlob.size / 1024 / 1024).toFixed(2)} MB)`);
+      }
 
       toast({
         title: "Translation Complete",
         description: `Successfully translated ${result.translatedTextCount} text segments`,
       });
     } catch (error: any) {
+      console.error(`DocumentTranslation: Translation failed for ${fileSizeMB} MB file:`, error);
       toast({
         title: "Translation Failed",
         description: error.message,
@@ -137,6 +157,48 @@ export function DocumentTranslation() {
     }
   };
 
+  const handleDownload = () => {
+    if (!translationResult || !translatedFileBlob) {
+      toast({
+        title: "Download Error",
+        description: "No translated file available for download",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    try {
+      console.log(`DocumentTranslation: Starting download of ${translationResult.fileName}`);
+      
+      // Create download link
+      const url = window.URL.createObjectURL(translatedFileBlob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = translationResult.fileName || 'translated_document.txt';
+
+      // Trigger download
+      document.body.appendChild(link);
+      link.click();
+
+      // Cleanup
+      document.body.removeChild(link);
+      window.URL.revokeObjectURL(url);
+
+      console.log(`DocumentTranslation: Download completed for ${translationResult.fileName}`);
+      toast({
+        title: "Download Started",
+        description: `Downloading ${translationResult.fileName}`,
+      });
+    } catch (error) {
+      console.error('DocumentTranslation: Download failed:', error);
+      toast({
+        title: "Download Failed",
+        description: "Failed to download the translated file",
+        variant: "destructive",
+      });
+    }
+  };
+
   const formatFileSize = (bytes: number) => {
     if (bytes === 0) return '0 Bytes';
     const k = 1024;
@@ -145,12 +207,52 @@ export function DocumentTranslation() {
     return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
   };
 
-  const resetForm = () => {
+  const handleReset = () => {
+    console.log('DocumentTranslation: Reset button clicked');
+    
+    // Clear React state
     setSelectedFile(null);
     setSourceLanguage('');
     setTargetLanguage('');
     setTranslationResult(null);
+    setTranslatedFileBlob(null);
     setProgress(0);
+    setIsTranslating(false);
+    
+    // Clear the file input element
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+      console.log('DocumentTranslation: File input cleared');
+    }
+    
+    console.log('DocumentTranslation: Reset completed');
+  };
+
+  const resetForm = () => {
+    console.log('DocumentTranslation: Starting form reset');
+    console.log('DocumentTranslation: Current state before reset:', {
+      selectedFile,
+      sourceLanguage,
+      targetLanguage,
+      translationResult
+    });
+    
+    setSelectedFile(null);
+    console.log('DocumentTranslation: selectedFile reset to null');
+    
+    setSourceLanguage('');
+    console.log('DocumentTranslation: sourceLanguage reset to empty');
+    
+    setTargetLanguage('');
+    console.log('DocumentTranslation: targetLanguage reset to empty');
+    
+    setTranslationResult(null);
+    console.log('DocumentTranslation: translationResult reset to null');
+    
+    setIsTranslating(false);
+    console.log('DocumentTranslation: isTranslating reset to false');
+    
+    console.log('DocumentTranslation: Form reset completed');
   };
 
   return (
@@ -174,13 +276,14 @@ export function DocumentTranslation() {
               Upload Document
             </CardTitle>
             <CardDescription>
-              Select a document to translate. Supported formats: PDF, JPG, PNG, TIFF, BMP
+              Select a document to translate. Supported formats: PDF, JPG, PNG, TIFF, BMP (up to 200MB)
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div>
               <Label htmlFor="file-upload">Choose File</Label>
               <Input
+                ref={fileInputRef}
                 id="file-upload"
                 type="file"
                 accept=".pdf,.jpg,.jpeg,.png,.tiff,.tif,.bmp"
@@ -256,7 +359,10 @@ export function DocumentTranslation() {
                 )}
               </Button>
 
-              <Button variant="outline" onClick={resetForm} disabled={isTranslating}>
+              <Button
+                onClick={handleReset}
+                variant="outline"
+              >
                 Reset
               </Button>
             </div>
@@ -268,6 +374,9 @@ export function DocumentTranslation() {
                   <span>{progress}%</span>
                 </div>
                 <Progress value={progress} className="h-2" />
+                <p className="text-xs text-gray-500 text-center">
+                  Large files may take several minutes to process...
+                </p>
               </div>
             )}
           </CardContent>
@@ -297,7 +406,7 @@ export function DocumentTranslation() {
                 <Loader2 className="h-12 w-12 mx-auto mb-4 animate-spin text-blue-500" />
                 <p className="text-gray-600">Processing your document...</p>
                 <p className="text-sm text-gray-500 mt-2">
-                  This may take a few moments depending on document size
+                  Large files may take up to 15 minutes to process
                 </p>
               </div>
             )}
@@ -348,7 +457,11 @@ export function DocumentTranslation() {
                   )}
                 </div>
 
-                <Button className="w-full bg-green-600 hover:bg-green-700">
+                <Button
+                  className="w-full bg-green-600 hover:bg-green-700"
+                  onClick={handleDownload}
+                  disabled={!translatedFileBlob}
+                >
                   <Download className="mr-2 h-4 w-4" />
                   Download Translated Document
                 </Button>
@@ -372,11 +485,12 @@ export function DocumentTranslation() {
         </CardHeader>
         <CardContent className="text-blue-700 dark:text-blue-300">
           <ul className="space-y-2 text-sm">
-            <li>• Maximum file size: 10MB</li>
+            <li>• Maximum file size: 200MB</li>
             <li>• Supported formats: PDF, JPG, PNG, TIFF, BMP</li>
             <li>• Translation powered by Azure AI services</li>
             <li>• Layout preservation depends on document complexity</li>
             <li>• Processing time varies based on document size and content</li>
+            <li>• Large files may take up to 15 minutes to process</li>
           </ul>
         </CardContent>
       </Card>

@@ -1,89 +1,58 @@
-console.log("TranslateRoutes: Starting to load translation routes...");
-
 const express = require('express');
+const router = express.Router();
 const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
-
-console.log("TranslateRoutes: Basic modules loaded");
-
-try {
-  const azureTranslationService = require('../services/azureTranslationService');
-  console.log("TranslateRoutes: Azure translation service loaded");
-} catch (error) {
-  console.error("TranslateRoutes: Error loading Azure translation service:", error);
-  throw error;
-}
-
-try {
-  const documentProcessor = require('../utils/documentProcessor');
-  console.log("TranslateRoutes: Document processor loaded");
-} catch (error) {
-  console.error("TranslateRoutes: Error loading document processor:", error);
-  throw error;
-}
-
-const azureTranslationService = require('../services/azureTranslationService');
-const documentProcessor = require('../utils/documentProcessor');
+const AzureTranslationService = require('../services/azureTranslationService');
 const { requireUser } = require('./middleware/auth');
 
-console.log("TranslateRoutes: All dependencies loaded successfully");
-
-const router = express.Router();
-
 // Configure multer for file uploads
-console.log("TranslateRoutes: Configuring multer...");
 const storage = multer.diskStorage({
-  destination: (req, file, cb) => {
-    const uploadDir = 'uploads/translations';
-    if (!fs.existsSync(uploadDir)) {
-      console.log(`TranslateRoutes: Creating upload directory: ${uploadDir}`);
-      fs.mkdirSync(uploadDir, { recursive: true });
+  destination: function (req, file, cb) {
+    const uploadsDir = path.join(__dirname, '../uploads/translations');
+    if (!fs.existsSync(uploadsDir)) {
+      fs.mkdirSync(uploadsDir, { recursive: true });
     }
-    cb(null, uploadDir);
+    cb(null, uploadsDir);
   },
-  filename: (req, file, cb) => {
+  filename: function (req, file, cb) {
     const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
-    cb(null, `${uniqueSuffix}-${file.originalname}`);
+    cb(null, file.fieldname + '-' + uniqueSuffix + path.extname(file.originalname));
   }
 });
 
 const upload = multer({
   storage: storage,
-  limits: {
-    fileSize: 10 * 1024 * 1024 // 10MB limit
-  },
   fileFilter: (req, file, cb) => {
-    const allowedTypes = ['.pdf', '.jpg', '.jpeg', '.png', '.tiff', '.tif', '.bmp'];
-    const fileExtension = path.extname(file.originalname).toLowerCase();
+    const allowedTypes = [
+      'application/pdf',
+      'application/msword',
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      'text/plain',
+      'image/jpeg',
+      'image/png'
+    ];
 
-    if (allowedTypes.includes(fileExtension)) {
+    if (allowedTypes.includes(file.mimetype)) {
       cb(null, true);
     } else {
-      cb(new Error(`Unsupported file type: ${fileExtension}. Allowed types: ${allowedTypes.join(', ')}`));
+      cb(new Error('Invalid file type. Only PDF, DOC, DOCX, TXT, and image files are allowed.'), false);
     }
+  },
+  limits: {
+    fileSize: 10 * 1024 * 1024 // 10MB limit
   }
 });
 
-console.log("TranslateRoutes: Multer configured successfully");
+// Apply authentication middleware to all routes
+router.use(requireUser);
 
-// POST /api/translate/document - Translate a document
-router.post('/document', requireUser, upload.single('file'), async (req, res) => {
-  let uploadedFilePath = null;
-  let translatedFilePath = null;
-
+// Translate document endpoint
+router.post('/document', upload.single('file'), async (req, res) => {
   try {
-    console.log('TranslateRoutes: Starting document translation request');
+    console.log('TranslateRoutes: POST /document - File received:', req.file ? req.file.originalname : 'No file');
+    console.log('TranslateRoutes: Request body:', req.body);
 
-    // Check if Azure service is available
-    if (!azureTranslationService.isAvailable) {
-      return res.status(503).json({
-        success: false,
-        error: 'Translation service is currently unavailable. Azure packages are not installed.'
-      });
-    }
-
-    // Validate request
     if (!req.file) {
       return res.status(400).json({
         success: false,
@@ -96,165 +65,93 @@ router.post('/document', requireUser, upload.single('file'), async (req, res) =>
     if (!sourceLanguage || !targetLanguage) {
       return res.status(400).json({
         success: false,
-        error: 'Source language and target language are required'
+        error: 'Source and target languages are required'
       });
     }
 
-    if (sourceLanguage === targetLanguage) {
-      return res.status(400).json({
-        success: false,
-        error: 'Source and target languages cannot be the same'
-      });
-    }
+    console.log('TranslateRoutes: Starting translation from', sourceLanguage, 'to', targetLanguage);
 
-    uploadedFilePath = req.file.path;
-    console.log(`TranslateRoutes: Processing file ${req.file.originalname} (${req.file.size} bytes)`);
-
-    // Validate file
-    documentProcessor.validateFileType(uploadedFilePath);
-    documentProcessor.validateFileSize(uploadedFilePath);
-
-    // Check if Azure services are configured
-    if (!process.env.AZURE_DOCUMENT_INTELLIGENCE_ENDPOINT || !process.env.AZURE_TRANSLATOR_ENDPOINT) {
-      return res.status(500).json({
-        success: false,
-        error: 'Azure translation services are not configured'
-      });
-    }
-
-    // Translate the document
-    const translatedContent = await azureTranslationService.translateDocument(
-      uploadedFilePath,
+    // Call Azure Translation Service
+    const result = await AzureTranslationService.translateDocument(
+      req.file.path,
       sourceLanguage,
-      targetLanguage
+      targetLanguage,
+      req.file.originalname
     );
 
-    // Create translated document file
-    const translatedDocument = await documentProcessor.createTranslatedDocument(
-      translatedContent,
-      uploadedFilePath,
-      'txt' // Default to text format for now
-    );
+    console.log('TranslateRoutes: Translation completed successfully');
 
-    translatedFilePath = translatedDocument.filePath;
+    // Set headers with metadata
+    res.setHeader('x-filename', result.fileName);
+    res.setHeader('x-source-language', sourceLanguage);
+    res.setHeader('x-target-language', targetLanguage);
+    res.setHeader('x-translated-count', result.translatedTextCount || 0);
+    res.setHeader('x-layout-preserved', result.originalLayoutPreserved || false);
 
-    // Read the translated file content
-    const translatedFileBuffer = fs.readFileSync(translatedFilePath);
+    // Try to encode original filename in base64 for better handling
+    try {
+      const encodedFilename = Buffer.from(result.fileName, 'utf8').toString('base64');
+      res.setHeader('x-original-filename', encodedFilename);
+    } catch (encodeError) {
+      console.warn('TranslateRoutes: Could not encode filename:', encodeError);
+    }
 
-    console.log(`TranslateRoutes: Successfully translated document ${req.file.originalname}`);
+    // Send the translated file
+    res.setHeader('Content-Type', result.contentType || 'application/octet-stream');
+    res.setHeader('Content-Disposition', `attachment; filename="${result.fileName}"`);
+    
+    // Send file as stream
+    const fileStream = fs.createReadStream(result.filePath);
+    fileStream.pipe(res);
 
-    // Send response with file
-    res.setHeader('Content-Type', 'application/octet-stream');
-    res.setHeader('Content-Disposition', `attachment; filename="${translatedDocument.fileName}"`);
-    res.status(200).json({
-      success: true,
-      message: 'Document translated successfully',
-      originalLayoutPreserved: translatedContent.originalLayoutPreserved,
-      sourceLanguage: translatedContent.sourceLanguage,
-      targetLanguage: translatedContent.targetLanguage,
-      fileName: translatedDocument.fileName,
-      fileSize: translatedFileBuffer.length,
-      translatedTextCount: translatedContent.translatedTexts ? translatedContent.translatedTexts.length : 0
+    // Clean up temporary files after sending
+    fileStream.on('end', () => {
+      try {
+        fs.unlinkSync(req.file.path); // Delete original uploaded file
+        fs.unlinkSync(result.filePath); // Delete translated file
+        console.log('TranslateRoutes: Temporary files cleaned up');
+      } catch (cleanupError) {
+        console.warn('TranslateRoutes: Error cleaning up files:', cleanupError);
+      }
     });
 
   } catch (error) {
-    console.error('TranslateRoutes: Error translating document:', error);
-
-    let errorMessage = 'Failed to translate document';
-    let statusCode = 500;
-
-    if (error.message.includes('not available')) {
-      statusCode = 503;
-      errorMessage = error.message;
-    } else if (error.message.includes('Unsupported file type')) {
-      statusCode = 400;
-      errorMessage = error.message;
-    } else if (error.message.includes('File size')) {
-      statusCode = 400;
-      errorMessage = error.message;
-    } else if (error.message.includes('No translatable text')) {
-      statusCode = 400;
-      errorMessage = 'No translatable text found in the document';
-    } else if (error.message.includes('Azure')) {
-      statusCode = 503;
-      errorMessage = 'Translation service temporarily unavailable';
+    console.error('TranslateRoutes: Error in document translation:', error);
+    
+    // Clean up uploaded file in case of error
+    if (req.file && fs.existsSync(req.file.path)) {
+      try {
+        fs.unlinkSync(req.file.path);
+      } catch (cleanupError) {
+        console.warn('TranslateRoutes: Error cleaning up uploaded file:', cleanupError);
+      }
     }
 
-    res.status(statusCode).json({
+    res.status(500).json({
       success: false,
-      error: errorMessage
+      error: error.message || 'Translation failed'
     });
-  } finally {
-    // Clean up uploaded file
-    if (uploadedFilePath && fs.existsSync(uploadedFilePath)) {
-      try {
-        fs.unlinkSync(uploadedFilePath);
-        console.log(`TranslateRoutes: Cleaned up uploaded file ${uploadedFilePath}`);
-      } catch (cleanupError) {
-        console.error(`TranslateRoutes: Error cleaning up uploaded file: ${cleanupError.message}`);
-      }
-    }
-
-    // Clean up translated file (optional, you might want to keep it)
-    if (translatedFilePath && fs.existsSync(translatedFilePath)) {
-      try {
-        // Uncomment if you want to delete translated files immediately
-        // fs.unlinkSync(translatedFilePath);
-        // console.log(`TranslateRoutes: Cleaned up translated file ${translatedFilePath}`);
-      } catch (cleanupError) {
-        console.error(`TranslateRoutes: Error cleaning up translated file: ${cleanupError.message}`);
-      }
-    }
   }
 });
 
-// GET /api/translate/languages - Get supported languages
-router.get('/languages', requireUser, async (req, res) => {
+// Get supported languages endpoint
+router.get('/languages', async (req, res) => {
   try {
-    console.log('TranslateRoutes: Getting supported languages');
-
-    const supportedLanguages = azureTranslationService.getSupportedLanguages();
-
-    res.status(200).json({
+    console.log('TranslateRoutes: GET /languages');
+    
+    const languages = await AzureTranslationService.getSupportedLanguages();
+    
+    res.json({
       success: true,
-      languages: supportedLanguages
+      languages
     });
   } catch (error) {
     console.error('TranslateRoutes: Error getting supported languages:', error);
     res.status(500).json({
       success: false,
-      error: 'Failed to retrieve supported languages'
+      error: error.message || 'Failed to get supported languages'
     });
   }
 });
 
-// Handle multer errors
-router.use((error, req, res, next) => {
-  if (error instanceof multer.MulterError) {
-    console.error('TranslateRoutes: Multer error:', error);
-
-    if (error.code === 'LIMIT_FILE_SIZE') {
-      return res.status(400).json({
-        success: false,
-        error: 'File size too large. Maximum size is 10MB.'
-      });
-    }
-
-    return res.status(400).json({
-      success: false,
-      error: `File upload error: ${error.message}`
-    });
-  }
-
-  if (error.message.includes('Unsupported file type')) {
-    return res.status(400).json({
-      success: false,
-      error: error.message
-    });
-  }
-
-  next(error);
-});
-
-console.log("TranslateRoutes: All routes defined successfully");
 module.exports = router;

@@ -1,5 +1,11 @@
 import api from './api';
+import type { CreateVietnameseOrderRequest } from './orders';
 
+// --- Interfaces ---
+
+/**
+ * Dữ liệu người dùng gửi lên từ form báo giá công khai.
+ */
 export interface QuoteRequest {
   clientName: string;
   clientEmail: string;
@@ -13,139 +19,134 @@ export interface QuoteRequest {
   files: File[];
 }
 
+/**
+ * Dữ liệu báo giá mà backend trả về sau khi tính toán.
+ */
 export interface QuoteResponse {
-  _id: string;
+  _id: string; // ID của báo giá (không phải ID đơn hàng)
   wordCount: number;
   pageCount: number;
-  basePrice: number;
+  basePrice: number; // Giá gốc
   urgencyFee: number;
   notarizationFee: number;
-  totalPrice: number;
+  totalPrice: number; // Tổng tiền cuối cùng
   currency: string;
   estimatedDelivery: string;
   validUntil: string;
 }
 
-// Description: Calculate quote for translation request
-// Endpoint: POST /api/public/quotes/calculate
-// Request: FormData with quote request data and files
-// Response: { success: boolean, quote: QuoteResponse, message: string }
+/**
+ * Dữ liệu tổng hợp để gửi đi khi người dùng chấp nhận báo giá và tạo đơn hàng.
+ */
+export interface QuoteSubmissionData {
+  requestDetails: QuoteRequest;
+  quoteDetails: QuoteResponse;
+  paymentMethod: string;
+}
+
+
+// --- API Functions ---
+
+/**
+ * Gửi yêu cầu tính toán báo giá dựa trên thông tin và tệp người dùng cung cấp.
+ * @param formData - FormData chứa thông tin và tệp tải lên.
+ * @returns Promise chứa kết quả báo giá từ server.
+ */
 export const calculateQuote = async (formData: FormData) => {
   try {
-    console.log('Frontend: Sending quote calculation request');
-    
-    // Log form data contents (excluding files for brevity)
-    const formDataEntries: { [key: string]: any } = {};
-    for (const [key, value] of formData.entries()) {
-      if (key !== 'files') {
-        formDataEntries[key] = value;
-      }
-    }
-    console.log('Frontend: Form data being sent:', formDataEntries);
-    
-    // Log files being sent
-    const files = formData.getAll('files') as File[];
-    console.log('Frontend: Files being sent:', files.map(f => ({ name: f.name, size: f.size, type: f.type })));
-
     const response = await api.post('/api/public/quotes/calculate', formData, {
       headers: {
         'Content-Type': 'multipart/form-data',
       },
     });
-    
-    console.log('Frontend: Quote calculation response received:', response.data);
     return response.data;
   } catch (error: any) {
-    console.error('Frontend: Quote calculation error:', error);
-    console.error('Frontend: Error response:', error?.response?.data);
-    throw new Error(error?.response?.data?.error || error.message);
+    console.error('Lỗi khi tính báo giá:', error?.response?.data || error.message);
+    throw new Error(error?.response?.data?.error || 'Không thể tính toán báo giá.');
   }
 };
 
-// Description: Submit quote request and create order
-// Endpoint: POST /api/orders
-// Request: { clientName: string, clientEmail: string, clientPhone: string, sourceLanguage: string, targetLanguage: string, documentType: string, wordCount: number, pageCount: number, urgencyLevel: string, needsNotarization: boolean, specialInstructions: string, basePrice: number, urgencyFee: number, notarizationFee: number, totalPrice: number, estimatedDelivery: string }
-// Response: { success: boolean, order: any, message: string }
-export const submitQuote = async (quote: any, paymentMethod: string) => {
+/**
+ * Gửi báo giá đã được chấp nhận để tạo một đơn hàng chính thức trong hệ thống.
+ * Hàm này sẽ chuyển đổi dữ liệu từ mô hình báo giá sang mô hình đơn hàng mới.
+ * @param submissionData - Dữ liệu tổng hợp từ yêu cầu và kết quả báo giá.
+ * @returns Promise chứa đơn hàng vừa được tạo.
+ */
+export const submitQuote = async (submissionData: QuoteSubmissionData) => {
+  const { requestDetails, quoteDetails } = submissionData;
+
+  // **Logic chuyển đổi quan trọng:**
+  // Chuyển đổi dữ liệu từ cấu trúc báo giá (Quote) sang cấu trúc đơn hàng (Order)
+  // để đảm bảo tính nhất quán trong toàn hệ thống.
+  const quantity = quoteDetails.pageCount > 0 ? quoteDetails.pageCount : quoteDetails.wordCount;
+  const unitType = quoteDetails.pageCount > 0 ? 'Page' : 'Word';
+
+  const orderData: CreateVietnameseOrderRequest = {
+    clientName: requestDetails.clientName,
+    clientEmail: requestDetails.clientEmail,
+    sourceLanguage: requestDetails.sourceLanguage,
+    targetLanguage: requestDetails.targetLanguage,
+    documentType: requestDetails.documentType,
+    unitType: unitType,
+    quantity: quantity,
+    // Tính toán lại đơn giá dựa trên giá gốc và số lượng
+    baseRate: quantity > 0 ? quoteDetails.basePrice / quantity : 0,
+    specialInstructions: requestDetails.specialInstructions,
+    estimatedDelivery: quoteDetails.estimatedDelivery,
+    // Các trường khác có thể được backend tự tính toán hoặc để giá trị mặc định
+    // Ví dụ: urgencyRate, vatRate,...
+  };
+
   try {
-    console.log('Frontend: Submitting quote to create order:', quote);
-    console.log('Frontend: Payment method:', paymentMethod);
-
-    // Create order using the actual quote data
-    const orderData = {
-      clientName: quote.clientName,
-      clientEmail: quote.clientEmail,
-      clientPhone: quote.clientPhone || '', // Provide empty string if phone is not available
-      sourceLanguage: quote.sourceLanguage,
-      targetLanguage: quote.targetLanguage,
-      documentType: quote.documentType,
-      wordCount: quote.wordCount,
-      pageCount: quote.pageCount,
-      urgencyLevel: quote.urgencyLevel,
-      needsNotarization: quote.needsNotarization,
-      specialInstructions: quote.specialInstructions || '',
-      basePrice: quote.basePrice,
-      urgencyFee: quote.urgencyFee,
-      notarizationFee: quote.notarizationFee,
-      totalPrice: quote.totalPrice,
-      estimatedDelivery: quote.estimatedDelivery,
-      paymentMethod: paymentMethod
-    };
-
-    console.log('Frontend: Order data being sent:', orderData);
-
+    // Gọi đến cùng một endpoint tạo đơn hàng như trong hệ thống nội bộ
     const response = await api.post('/api/orders', orderData);
-
-    console.log('Frontend: Order creation response:', response.data);
     return response.data;
   } catch (error: any) {
-    console.error('Frontend: Order creation error:', error);
-    console.error('Frontend: Error response:', error?.response?.data);
-    throw new Error(error?.response?.data?.error || error.message);
+    console.error('Lỗi khi tạo đơn hàng từ báo giá:', error?.response?.data || error.message);
+    throw new Error(error?.response?.data?.error || 'Không thể tạo đơn hàng.');
   }
 };
 
-// Description: Get supported languages
-// Endpoint: GET /api/public/quotes/languages
-// Request: {}
-// Response: { success: boolean, languages: string[], message: string }
+/**
+ * Lấy danh sách ngôn ngữ được hỗ trợ.
+ * @returns Promise chứa danh sách các ngôn ngữ.
+ */
 export const getSupportedLanguages = async () => {
   try {
     const response = await api.get('/api/public/quotes/languages');
     return response.data;
   } catch (error: any) {
-    throw new Error(error?.response?.data?.error || error.message);
+    throw new Error(error?.response?.data?.error || 'Không thể tải danh sách ngôn ngữ.');
   }
 };
 
-// Description: Get document types
-// Endpoint: GET /api/public/quotes/document-types
-// Request: {}
-// Response: { success: boolean, documentTypes: string[], message: string }
+/**
+ * Lấy danh sách các loại tài liệu.
+ * @returns Promise chứa danh sách các loại tài liệu.
+ */
 export const getDocumentTypes = async () => {
   try {
     const response = await api.get('/api/public/quotes/document-types');
     return response.data;
   } catch (error: any) {
-    throw new Error(error?.response?.data?.error || error.message);
+    throw new Error(error?.response?.data?.error || 'Không thể tải danh sách loại tài liệu.');
   }
 };
 
-// Helper function to format currency
+/**
+ * Hàm tiện ích để định dạng tiền tệ.
+ */
 export const formatCurrency = (amount: number, currency: string = 'VND') => {
+  if (currency === 'VND') {
+    return `${Math.round(amount).toLocaleString('vi-VN')} ₫`;
+  }
+  
   const symbols: { [key: string]: string } = {
     'USD': '$',
-    'VND': '₫',
     'EUR': '€',
     'JPY': '¥',
     'GBP': '£'
   };
-
   const symbol = symbols[currency] || currency;
-  
-  if (currency === 'VND') {
-    return `${Math.round(amount).toLocaleString('vi-VN')}${symbol}`;
-  }
-  
   return `${symbol}${amount.toFixed(2)}`;
 };

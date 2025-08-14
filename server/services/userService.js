@@ -1,144 +1,179 @@
 const { randomUUID } = require('crypto');
 
-const User = require('../models/User.js');
-const { generatePasswordHash, validatePassword } = require('../utils/password.js');
+const User = require('../models/User');
+const { hashPassword, validatePassword } = require('../utils/password');
 
 class UserService {
-  static async list() {
+  // Get user by ID
+  static async getUserById(userId) {
     try {
-      return User.find();
-    } catch (err) {
-      throw new Error(`Database error while listing users: ${err}`);
-    }
-  }
+      console.log(`UserService: Fetching user with ID: ${userId}`);
+      
+      if (!userId) {
+        throw new Error('User ID is required');
+      }
 
-  static async get(id) {
-    try {
-      return User.findOne({ _id: id }).exec();
-    } catch (err) {
-      throw new Error(`Database error while getting the user by their ID: ${err}`);
-    }
-  }
-
-  static async getByEmail(email) {
-    try {
-      return User.findOne({ email }).exec();
-    } catch (err) {
-      throw new Error(`Database error while getting the user by their email: ${err}`);
-    }
-  }
-
-  static async update(id, data) {
-    try {
-      return User.findOneAndUpdate({ _id: id }, data, { new: true, upsert: false });
-    } catch (err) {
-      throw new Error(`Database error while updating user ${id}: ${err}`);
-    }
-  }
-
-  static async delete(id) {
-    try {
-      const result = await User.deleteOne({ _id: id }).exec();
-      return (result.deletedCount === 1);
-    } catch (err) {
-      throw new Error(`Database error while deleting user ${id}: ${err}`);
-    }
-  }
-
-  static async authenticateWithPassword(email, password) {
-    if (!email) throw new Error('Email is required');
-    if (!password) throw new Error('Password is required');
-
-    try {
-      console.log(`[AUTH] Attempting to authenticate user: ${email}`);
-      const user = await User.findOne({email}).exec();
+      const user = await User.findById(userId).select('-password');
       
       if (!user) {
-        console.log(`[AUTH] User not found: ${email}`);
-        return null;
+        console.log(`UserService: User with ID ${userId} not found`);
+        throw new Error(`User with ID ${userId} not found`);
       }
 
-      console.log(`[AUTH] User found: ${email}, stored password hash: ${user.password}`);
-      console.log(`[AUTH] Attempting to validate password for user: ${email}`);
-      console.log(`[AUTH] Plain password length: ${password.length}`);
-      console.log(`[AUTH] Stored hash length: ${user.password.length}`);
-      
-      const passwordValid = await validatePassword(password, user.password);
-      console.log(`[AUTH] Password validation result for ${email}: ${passwordValid}`);
-      
-      if (!passwordValid) {
-        console.log(`[AUTH] Password validation failed for user: ${email}`);
-        return null;
-      }
-
-      user.lastLoginAt = Date.now();
-      const updatedUser = await user.save();
-      console.log(`[AUTH] User ${email} authenticated successfully`);
-      return updatedUser;
-    } catch (err) {
-      console.error(`[AUTH] Authentication error for ${email}: ${err.message}`);
-      console.error(`[AUTH] Authentication error stack: ${err.stack}`);
-      throw new Error(`Database error while authenticating user ${email} with password: ${err}`);
+      console.log(`UserService: User found: ${user.email}`);
+      return user;
+    } catch (error) {
+      console.error('UserService: Error fetching user:', error.message);
+      throw error;
     }
   }
 
-  static async create({ email, password, role = 'client', company = '', address = {} }) {
-    if (!email) throw new Error('Email is required');
-    if (!password) throw new Error('Password is required');
-
-    const existingUser = await UserService.getByEmail(email);
-    if (existingUser) throw new Error('User with this email already exists');
-
-    console.log(`[CREATE] Creating user: ${email} with password length: ${password.length}`);
-    const hash = await generatePasswordHash(password);
-    console.log(`[CREATE] Generated password hash for ${email}: ${hash}`);
-    console.log(`[CREATE] Hash length: ${hash.length}`);
-
+  // Create new user
+  static async createUser(userData) {
     try {
-      const userData = {
-        email,
-        password: hash,
-        role,
-      };
+      console.log('UserService: Creating new user:', { 
+        name: userData.name, 
+        email: userData.email, 
+        role: userData.role 
+      });
 
-      if (company) {
-        userData.company = company;
+      // Hash password before saving
+      const hashedPassword = await hashPassword(userData.password);
+
+      const user = new User({
+        ...userData,
+        password: hashedPassword
+      });
+
+      const savedUser = await user.save();
+      console.log(`UserService: User created successfully with ID: ${savedUser._id}`);
+
+      // Return user without password
+      const userResponse = savedUser.toObject();
+      delete userResponse.password;
+      return userResponse;
+    } catch (error) {
+      console.error('UserService: Error creating user:', error);
+      throw error;
+    }
+  }
+
+  // Authenticate user with email and password
+  static async authenticateUser(email, password) {
+    try {
+      console.log(`UserService: Authenticating user: ${email}`);
+
+      if (!email || !password) {
+        throw new Error('Email and password are required');
       }
 
-      if (address && Object.keys(address).length > 0) {
-        userData.address = {
-          street: address.street || '',
-          city: address.city || '',
-          state: address.state || '',
-          zipCode: address.zipCode || '',
-          country: address.country || '',
-        };
+      // Find user by email (include password for validation)
+      const user = await User.findOne({ email: email.toLowerCase() });
+
+      if (!user) {
+        console.log(`UserService: User not found: ${email}`);
+        return null;
       }
 
-      const user = new User(userData);
+      console.log(`UserService: User found: ${user.email}, checking password...`);
+
+      // Validate password
+      const isValidPassword = await validatePassword(password, user.password);
+
+      if (!isValidPassword) {
+        console.log(`UserService: Invalid password for user: ${email}`);
+        return null;
+      }
+
+      console.log(`UserService: Authentication successful for user: ${email}`);
+
+      // Return user without password
+      const userResponse = user.toObject();
+      delete userResponse.password;
+      return userResponse;
+    } catch (error) {
+      console.error('UserService: Error authenticating user:', error);
+      throw error;
+    }
+  }
+
+  // Update user's last login timestamp
+  static async updateLastLogin(userId) {
+    try {
+      console.log(`UserService: Updating last login for user: ${userId}`);
+
+      const user = await User.findByIdAndUpdate(
+        userId,
+        { lastLogin: new Date() },
+        { new: true }
+      );
+
+      if (!user) {
+        throw new Error(`User with ID ${userId} not found`);
+      }
+
+      console.log(`UserService: Last login updated successfully for user: ${user.email}`);
+      return user;
+    } catch (error) {
+      console.error('UserService: Error updating last login:', error);
+      throw error;
+    }
+  }
+
+  // Update user profile
+  static async updateUser(userId, updateData) {
+    try {
+      console.log(`UserService: Updating user ${userId} with data:`, updateData);
+
+      // Remove sensitive fields that shouldn't be updated directly
+      const { password, ...safeUpdateData } = updateData;
+
+      const user = await User.findByIdAndUpdate(
+        userId,
+        safeUpdateData,
+        { new: true, runValidators: true }
+      ).select('-password');
+
+      if (!user) {
+        throw new Error(`User with ID ${userId} not found`);
+      }
+
+      console.log(`UserService: User updated successfully: ${user.email}`);
+      return user;
+    } catch (error) {
+      console.error('UserService: Error updating user:', error);
+      throw error;
+    }
+  }
+
+  // Change user password
+  static async changePassword(userId, currentPassword, newPassword) {
+    try {
+      console.log(`UserService: Changing password for user: ${userId}`);
+
+      const user = await User.findById(userId);
+      if (!user) {
+        throw new Error(`User with ID ${userId} not found`);
+      }
+
+      // Validate current password
+      const isValidPassword = await validatePassword(currentPassword, user.password);
+      if (!isValidPassword) {
+        throw new Error('Current password is incorrect');
+      }
+
+      // Hash new password
+      const hashedNewPassword = await hashPassword(newPassword);
+
+      // Update password
+      user.password = hashedNewPassword;
       await user.save();
 
-      console.log(`[CREATE] New user created: ${email} with role: ${role}`);
-      console.log(`[CREATE] Saved user password hash: ${user.password}`);
-      return user;
-    } catch (err) {
-      console.error(`[CREATE] Error creating user ${email}: ${err.message}`);
-      throw new Error(`Database error while creating new user: ${err}`);
-    }
-  }
-
-  static async setPassword(user, password) {
-    if (!password) throw new Error('Password is required');
-    user.password = await generatePasswordHash(password); // eslint-disable-line
-
-    try {
-      if (!user.isNew) {
-        await user.save();
-      }
-
-      return user;
-    } catch (err) {
-      throw new Error(`Database error while setting user password: ${err}`);
+      console.log(`UserService: Password changed successfully for user: ${user.email}`);
+      return true;
+    } catch (error) {
+      console.error('UserService: Error changing password:', error);
+      throw error;
     }
   }
 }

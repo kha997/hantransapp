@@ -1,72 +1,114 @@
-import { useState } from "react"
-import { useForm } from "react-hook-form"
-import { useNavigate } from "react-router-dom"
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-  CardFooter,
-} from "@/components/ui/card"
-import { useToast } from "@/hooks/useToast"
-import {
-  LogIn
-} from "lucide-react"
-import { useAuth } from "@/contexts/AuthContext"
-
-type LoginForm = {
-  email: string
-  password: string
-}
+import { useState, useEffect } from 'react'
+import { useNavigate, Link } from 'react-router-dom'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { useAuth } from '@/contexts/AuthContext'
+import { useToast } from '@/hooks/useToast'
 
 export function Login() {
+  console.log('[LOGIN] Login component rendered');
+  
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
   const [loading, setLoading] = useState(false)
-  const { toast } = useToast()
-  const { login } = useAuth()
+  const { login, user, loading: authLoading } = useAuth()
   const navigate = useNavigate()
-  const { register, handleSubmit } = useForm<LoginForm>()
+  const { toast } = useToast()
 
-  const onSubmit = async (data: LoginForm) => {
+  console.log('[LOGIN] Current auth state:', { 
+    user: user?.email || 'null', 
+    authLoading, 
+    userExists: !!user 
+  });
+
+  // Redirect if already authenticated
+  useEffect(() => {
+    console.log('[LOGIN] useEffect - checking if user should be redirected');
+    console.log('[LOGIN] Auth state:', { user: user?.email, authLoading });
+    
+    if (!authLoading && user) {
+      console.log('[LOGIN] User is authenticated, redirecting to dashboard');
+      navigate('/', { replace: true });
+    } else if (!authLoading && !user) {
+      console.log('[LOGIN] User is not authenticated, staying on login page');
+    } else {
+      console.log('[LOGIN] Still loading auth state, waiting...');
+    }
+  }, [user, authLoading, navigate]);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    console.log('[LOGIN] Form submitted with email:', email);
+    
+    if (!email || !password) {
+      console.log('[LOGIN] Validation failed - missing email or password');
+      toast({
+        title: "Error",
+        description: "Please enter both email and password",
+        variant: "destructive",
+      })
+      return
+    }
+
+    setLoading(true)
+    console.log('[LOGIN] Attempting login...');
+
     try {
-      setLoading(true)
-      await login(data.email, data.password);
+      await login(email, password)
+      console.log('[LOGIN] Login successful, should redirect automatically via useEffect');
       toast({
         title: "Success",
         description: "Logged in successfully",
       })
-      navigate("/")
-    } catch (error) {
-      console.error("Login error:", error.message)
+    } catch (error: any) {
+      console.error('[LOGIN] Login failed:', error);
       toast({
-        variant: "destructive",
         title: "Error",
-        description: error?.message,
+        description: error.message || "Login failed",
+        variant: "destructive",
       })
     } finally {
       setLoading(false)
     }
   }
 
+  // Show loading while checking authentication
+  if (authLoading) {
+    console.log('[LOGIN] Showing loading state while checking auth');
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto"></div>
+          <p className="mt-4 text-gray-600">Loading...</p>
+        </div>
+      </div>
+    );
+  }
+
+  console.log('[LOGIN] Rendering login form');
+
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-background to-secondary p-4">
+    <div className="min-h-screen flex items-center justify-center bg-gray-50 py-12 px-4 sm:px-6 lg:px-8">
       <Card className="w-full max-w-md">
-        <CardHeader>
-          <CardTitle>Welcome back</CardTitle>
-          <CardDescription>Enter your credentials to continue</CardDescription>
+        <CardHeader className="space-y-1">
+          <CardTitle className="text-2xl font-bold text-center">Sign in</CardTitle>
+          <CardDescription className="text-center">
+            Enter your email and password to access your account
+          </CardDescription>
         </CardHeader>
         <CardContent>
-          <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+          <form onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="email">Email</Label>
               <Input
                 id="email"
                 type="email"
                 placeholder="Enter your email"
-                {...register("email", { required: true })}
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                required
               />
             </div>
             <div className="space-y-2">
@@ -75,30 +117,22 @@ export function Login() {
                 id="password"
                 type="password"
                 placeholder="Enter your password"
-                {...register("password", { required: true })}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
               />
             </div>
             <Button type="submit" className="w-full" disabled={loading}>
-              {loading ? (
-                "Loading..."
-              ) : (
-                <>
-                  <LogIn className="mr-2 h-4 w-4" />
-                  Sign In
-                </>
-              )}
+              {loading ? 'Signing in...' : 'Sign in'}
             </Button>
           </form>
+          <div className="mt-4 text-center text-sm">
+            Don't have an account?{' '}
+            <Link to="/register" className="text-blue-600 hover:underline">
+              Sign up
+            </Link>
+          </div>
         </CardContent>
-        <CardFooter className="flex justify-center">
-          <Button
-            variant="link"
-            className="text-sm text-muted-foreground"
-            onClick={() => navigate("/register")}
-          >
-            Don't have an account? Sign up
-          </Button>
-        </CardFooter>
       </Card>
     </div>
   )

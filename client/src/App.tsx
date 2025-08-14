@@ -5,24 +5,27 @@ import { AuthProvider } from "./contexts/AuthContext"
 import { PermissionsProvider } from "./contexts/PermissionsContext"
 import { Login } from "./pages/Login"
 import { Register } from "./pages/Register"
-import { ProtectedRoute } from "./components/ProtectedRoute"
+import { ProtectedRoute } from "./components/ProtectedRoute.tsx"
 import { PermissionProtectedRoute } from "./components/PermissionProtectedRoute"
 import { Layout } from "./components/Layout"
 import { BlankPage } from "./pages/BlankPage"
 import { Dashboard } from "./pages/Dashboard"
-import { Orders } from "./pages/Orders"
+import Orders from "./pages/Orders"
 import { Clients } from "./pages/Clients"
 import { Contractors } from "./pages/Contractors"
-import { Documents } from "./pages/Documents"
+import { ContractorRates } from "./pages/ContractorRates"
+import Documents from "./pages/Documents"
 import { Reports } from "./pages/Reports"
 import { Settings } from "./pages/Settings"
 import { PublicQuoteForm } from "./pages/PublicQuoteForm"
-import { ClientPortal } from "./pages/ClientPortal"
-import { ContractorPortal } from "./pages/ContractorPortal"
+import { ClientPortal } from "./pages/ClientPortal.tsx"
+import { ContractorPortal } from "./pages/ContractorPortal.tsx"
 import { DocumentTranslation } from "./pages/DocumentTranslation"
 import { PERMISSIONS } from "./utils/permissions"
 
 function App() {
+  console.log('[APP] App component rendering...');
+
   return (
     <AuthProvider>
       <PermissionsProvider>
@@ -47,6 +50,11 @@ function App() {
                 <Route path="contractors" element={
                   <PermissionProtectedRoute requiredPermissions={[PERMISSIONS.CONTRACTORS_VIEW]}>
                     <Contractors />
+                  </PermissionProtectedRoute>
+                } />
+                <Route path="contractors/:contractorId/rates" element={
+                  <PermissionProtectedRoute requiredPermissions={[PERMISSIONS.CONTRACTORS_VIEW]}>
+                    <ContractorRates />
                   </PermissionProtectedRoute>
                 } />
                 <Route path="documents" element={

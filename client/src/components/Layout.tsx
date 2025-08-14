@@ -4,13 +4,15 @@ import { Sidebar } from "./Sidebar"
 import { Footer } from "./Footer"
 
 export function Layout() {
+  console.log('[LAYOUT] Layout component rendering...');
+  
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 via-indigo-50 to-purple-50 dark:from-gray-900 dark:via-blue-900 dark:to-indigo-900">
+    <div className="min-h-screen bg-gray-50 dark:bg-gray-900">
       <Header />
-      <div className="flex h-[calc(100vh-4rem)] pt-16">
+      <div className="flex">
         <Sidebar />
-        <main className="flex-1 overflow-y-auto p-6 ml-64">
-          <div className="mx-auto max-w-7xl">
+        <main className="flex-1 ml-64 pt-16">
+          <div className="p-6">
             <Outlet />
           </div>
         </main>

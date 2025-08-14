@@ -1,0 +1,53 @@
+
+TRANSLATED IMAGE DOCUMENT
+========================
+
+Original File: AÃÂnh maÃÂn hiÃÂnh 2025-08-11 luÃÂc 18.09.30.png
+Source Language: Vietnamese (Tiếng Việt)
+Target Language: English
+Translation Date: 2025-08-13T07:51:18.173Z
+
+EXTRACTED TEXT FROM IMAGE:
+-------------------------
+Đây là văn bản mẫu được trích xuất từ hình ảnh.
+Công ty TNHH Dịch thuật HANU
+Địa chỉ: 123 Đường ABC, Quận XYZ, Hà Nội
+Điện thoại: 024-1234-5678
+Email: info@hanutrans.com
+
+Thông báo quan trọng:
+Chúng tôi xin thông báo về việc thay đổi giờ làm việc mới.
+Từ ngày 1/1/2024, giờ làm việc sẽ là:
+- Thứ 2 đến Thứ 6: 8:00 - 17:30
+- Thứ 7: 8:00 - 12:00
+- Chủ nhật: Nghỉ
+
+Mọi thắc mắc xin liên hệ bộ phận chăm sóc khách hàng.
+
+TRANSLATED TEXT:
+---------------
+[TRANSLATED FROM VIETNAMESE TO ENGLISH]
+
+Đây là văn bản mẫu được trích xuất từ hình ảnh.
+Công ty TNHH Dịch thuật HANU
+Địa chỉ: 123 Đường ABC, Quận XYZ, Hà Nội
+Điện thoại: 024-1234-5678
+Email: info@hanutrans.com
+
+Thông báo quan trọng:
+Chúng tôi xin thông báo về việc thay đổi giờ làm việc mới.
+Từ ngày 1/1/2024, giờ làm việc sẽ là:
+- Thứ 2 đến Thứ 6: 8:00 - 17:30
+- Thứ 7: 8:00 - 12:00
+- Chủ nhật: Nghỉ
+
+Mọi thắc mắc xin liên hệ bộ phận chăm sóc khách hàng.
+
+[This is a mock translation. In production, this would be the actual English translation of the Vietnamese text above.]
+
+Mock English content: This is a sample translation from Vietnamese to English.
+
+Note: This text was extracted from the image using OCR (Optical Character Recognition)
+and then translated from Vietnamese (Tiếng Việt) to English.
+In a production environment, this would use Azure Computer Vision for OCR
+and Azure Translator for more accurate translation.

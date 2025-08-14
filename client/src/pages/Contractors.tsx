@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useMemo } from 'react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -24,6 +24,7 @@ import {
   Trash2,
   X
 } from 'lucide-react'
+import { Link, useNavigate } from 'react-router-dom'
 import { getContractors, createContractor, updateContractor, deleteContractor, type Contractor } from '@/api/contractors'
 import { useToast } from '@/hooks/useToast'
 
@@ -59,6 +60,7 @@ export function Contractors() {
   const [formErrors, setFormErrors] = useState<Record<string, string>>({})
   const [submitting, setSubmitting] = useState(false)
   const { toast } = useToast()
+  const navigate = useNavigate()
 
   useEffect(() => {
     fetchContractors()
@@ -201,6 +203,11 @@ export function Contractors() {
     }
   }
 
+  const handleContractorNameClick = (contractorId: string) => {
+    console.log('Contractor name clicked, navigating to rates page for contractor:', contractorId)
+    navigate(`/contractors/${contractorId}/rates`)
+  }
+
   const addLanguagePair = () => {
     setFormData({
       ...formData,
@@ -256,15 +263,47 @@ export function Contractors() {
     })
   }
 
-  const filteredContractors = contractors.filter(contractor => {
-    const matchesSearch = contractor.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      contractor.email.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      contractor.specializations.some(spec =>
-        spec.toLowerCase().includes(searchTerm.toLowerCase())
-      )
-    const matchesAvailability = availabilityFilter === 'all' || contractor.availability === availabilityFilter
-    return matchesSearch && matchesAvailability
-  })
+  // Memoize the contractor language pairs and document types to avoid recalculation
+  const contractorsWithProcessedData = useMemo(() => {
+    console.log('[CONTRACTORS_PAGE] Processing contractor data...')
+    return contractors.map(contractor => {
+      const languagePairs = contractor.rates && contractor.rates.length > 0
+        ? [...new Set(contractor.rates.map(rate => `${rate.sourceLanguage}-${rate.targetLanguage}`))]
+        : contractor.languages || [];
+      
+      const documentTypes = contractor.rates && contractor.rates.length > 0
+        ? [...new Set(contractor.rates.map(rate => rate.documentType))]
+        : contractor.specializations || [];
+
+      console.log('[CONTRACTORS_PAGE] Processed contractor:', contractor._id, 'Languages:', languagePairs, 'Document types:', documentTypes)
+
+      return {
+        ...contractor,
+        processedLanguagePairs: languagePairs,
+        processedDocumentTypes: documentTypes
+      };
+    });
+  }, [contractors]);
+
+  const getContractorLanguagePairs = (contractor) => {
+    return contractor.processedLanguagePairs || [];
+  };
+
+  const getContractorDocumentTypes = (contractor) => {
+    return contractor.processedDocumentTypes || [];
+  };
+
+  const filteredContractors = useMemo(() => {
+    return contractorsWithProcessedData.filter(contractor => {
+      const matchesSearch = contractor.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        contractor.email.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        contractor.specializations.some(spec =>
+          spec.toLowerCase().includes(searchTerm.toLowerCase())
+        )
+      const matchesAvailability = availabilityFilter === 'all' || contractor.availability === availabilityFilter
+      return matchesSearch && matchesAvailability
+    });
+  }, [contractorsWithProcessedData, searchTerm, availabilityFilter]);
 
   const renderForm = () => (
     <form onSubmit={handleSubmit} className="space-y-4">
@@ -566,7 +605,7 @@ export function Contractors() {
         <CardHeader>
           <CardTitle>Contractors ({filteredContractors.length})</CardTitle>
           <CardDescription>
-            Manage your translation contractors and their assignments
+            Manage your translation contractors and their assignments. Click on contractor names to manage their rates.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -575,7 +614,7 @@ export function Contractors() {
               <TableRow>
                 <TableHead>Contractor</TableHead>
                 <TableHead>Languages</TableHead>
-                <TableHead>Specializations</TableHead>
+                <TableHead>Document Types</TableHead>
                 <TableHead>Rating</TableHead>
                 <TableHead>Availability</TableHead>
                 <TableHead>Jobs</TableHead>
@@ -588,7 +627,12 @@ export function Contractors() {
                 <TableRow key={contractor._id}>
                   <TableCell>
                     <div>
-                      <div className="font-medium">{contractor.name}</div>
+                      <div
+                        className="font-medium text-blue-600 hover:text-blue-800 cursor-pointer hover:underline"
+                        onClick={() => handleContractorNameClick(contractor._id)}
+                      >
+                        {contractor.name}
+                      </div>
                       <div className="text-sm text-gray-500 flex items-center gap-1">
                         <Mail className="h-3 w-3" />
                         {contractor.email}
@@ -596,16 +640,16 @@ export function Contractors() {
                     </div>
                   </TableCell>
                   <TableCell>
-                    <div className="space-y-1">
-                      {contractor.languagePairs.slice(0, 2).map((pair, index) => (
-                        <div key={index} className="text-xs bg-gray-100 dark:bg-gray-800 px-2 py-1 rounded">
-                          {pair.source} → {pair.target}
-                        </div>
+                    <div className="flex flex-wrap gap-1">
+                      {getContractorLanguagePairs(contractor).slice(0, 2).map((lang, index) => (
+                        <Badge key={index} variant="secondary" className="text-xs">
+                          {lang}
+                        </Badge>
                       ))}
-                      {contractor.languagePairs.length > 2 && (
-                        <div className="text-xs text-gray-500">
-                          +{contractor.languagePairs.length - 2} more
-                        </div>
+                      {getContractorLanguagePairs(contractor).length > 2 && (
+                        <Badge variant="outline" className="text-xs">
+                          +{getContractorLanguagePairs(contractor).length - 2}
+                        </Badge>
                       )}
                     </div>
                   </TableCell>
@@ -637,8 +681,8 @@ export function Contractors() {
                       {contractor.availability}
                     </Badge>
                   </TableCell>
-                  <TableCell className="text-center">{contractor.totalJobsCompleted}</TableCell>
-                  <TableCell className="font-medium">{`$${contractor.totalEarnings.toLocaleString()}`}</TableCell>
+                  <TableCell className="text-center">{contractor.totalJobsCompleted || 0}</TableCell>
+                  <TableCell className="font-medium">{`$${(contractor.totalEarnings || 0).toLocaleString()}`}</TableCell>
                   <TableCell>
                     <div className="flex gap-2">
                       <Dialog>
@@ -774,24 +818,26 @@ export function Contractors() {
                       </Button>
                       <AlertDialog>
                         <AlertDialogTrigger asChild>
-                          <Button variant="ghost" size="sm" className="text-red-600 hover:text-red-700">
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => setSelectedContractor(contractor)}
+                          >
                             <Trash2 className="h-4 w-4" />
                           </Button>
                         </AlertDialogTrigger>
                         <AlertDialogContent>
                           <AlertDialogHeader>
-                            <AlertDialogTitle>Are you sure?</AlertDialogTitle>
+                            <AlertDialogTitle>Are you sure you want to delete this contractor?</AlertDialogTitle>
                             <AlertDialogDescription>
-                              This action cannot be undone. This will permanently delete the contractor
-                              "{contractor.name}" from the system.
+                              This action cannot be undone.
                             </AlertDialogDescription>
                           </AlertDialogHeader>
                           <AlertDialogFooter>
-                            <AlertDialogCancel>Cancel</AlertDialogCancel>
-                            <AlertDialogAction
-                              onClick={() => handleDelete(contractor._id)}
-                              className="bg-red-600 hover:bg-red-700"
-                            >
+                            <AlertDialogCancel>
+                              Cancel
+                            </AlertDialogCancel>
+                            <AlertDialogAction>
                               Delete
                             </AlertDialogAction>
                           </AlertDialogFooter>

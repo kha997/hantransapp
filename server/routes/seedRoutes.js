@@ -1,81 +1,43 @@
 const express = require('express');
 const router = express.Router();
 const SeedService = require('../services/seedService');
+const { requireUser } = require('./middleware/auth');
+const { requireRole } = require('./middleware/authorization');
 
-// POST /api/seed/admin - Seed admin user
-router.post('/admin', async (req, res) => {
-  try {
-    console.log('POST /api/seed/admin - Seeding admin user');
-    const result = await SeedService.seedAdminUser();
-    res.json({
-      success: true,
-      data: result,
-      message: 'Admin user seeding completed'
-    });
-  } catch (error) {
-    console.error('POST /api/seed/admin - Error:', error);
-    res.status(500).json({
-      success: false,
-      error: error.message
-    });
-  }
-});
+// --- Helper to wrap async routes and catch errors ---
+const asyncHandler = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 
-// POST /api/seed/pricing - Seed pricing rules
-router.post('/pricing', async (req, res) => {
-  try {
-    console.log('POST /api/seed/pricing - Seeding pricing rules');
-    const result = await SeedService.seedPricingRules();
-    res.json({
-      success: true,
-      data: result,
-      message: 'Pricing rules seeding completed'
-    });
-  } catch (error) {
-    console.error('POST /api/seed/pricing - Error:', error);
-    res.status(500).json({
-      success: false,
-      error: error.message
-    });
-  }
-});
+// --- Middleware ---
+// Chỉ người dùng đã đăng nhập và có vai trò 'admin' mới được phép thực hiện seeding
+router.use(requireUser);
+router.use(requireRole(['admin']));
 
-// POST /api/seed/sample-data - Seed sample data (clients, contractors, orders)
-router.post('/sample-data', async (req, res) => {
-  try {
-    console.log('POST /api/seed/sample-data - Seeding sample data');
-    const result = await SeedService.seedSampleData();
-    res.json({
-      success: true,
-      data: result,
-      message: 'Sample data seeding completed'
-    });
-  } catch (error) {
-    console.error('POST /api/seed/sample-data - Error:', error);
-    res.status(500).json({
-      success: false,
-      error: error.message
-    });
-  }
-});
+// --- Route Handlers (Controllers) ---
 
-// POST /api/seed/all - Seed everything
-router.post('/all', async (req, res) => {
-  try {
-    console.log('POST /api/seed/all - Seeding all data');
-    const result = await SeedService.seedAll();
-    res.json({
-      success: true,
-      data: result,
-      message: 'Complete seeding completed'
-    });
-  } catch (error) {
-    console.error('POST /api/seed/all - Error:', error);
-    res.status(500).json({
-      success: false,
-      error: error.message
-    });
-  }
-});
+/**
+ * Kích hoạt việc tạo tất cả dữ liệu mẫu.
+ */
+const seedAllData = async (req, res) => {
+  const result = await SeedService.seedAll();
+  res.status(200).json(result);
+};
+
+/**
+ * Kích hoạt việc chỉ tạo tài khoản admin.
+ */
+const seedAdmin = async (req, res) => {
+    const result = await SeedService.seedAdmin();
+    res.status(200).json(result);
+};
+
+// --- Route Definitions ---
+
+// Endpoint: POST /api/seed/all
+// Kích hoạt toàn bộ quá trình seeding
+router.post('/all', asyncHandler(seedAllData));
+
+// Endpoint: POST /api/seed/admin
+// Chỉ tạo tài khoản admin
+router.post('/admin', asyncHandler(seedAdmin));
 
 module.exports = router;

@@ -1,0 +1,19 @@
+
+TRANSLATED DOCUMENT (DOCX)
+=========================
+
+Original File: ok.docx
+Source Language: English
+Target Language: Vietnamese (Tiếng Việt)
+Translation Date: 2025-08-13T09:36:38.544Z
+
+Note: DOCX document processing requires specialized libraries (like mammoth.js)
+to extract text content while preserving formatting, followed by Azure Translator
+API for translation.
+
+For full DOCX translation support, the implementation would:
+1. Extract text content from DOCX using document parsing libraries
+2. Translate content using Azure Translator API
+3. Reconstruct DOCX with translated content
+
+Processing Engine: Document Parser + Azure Translator (Partial implementation)
